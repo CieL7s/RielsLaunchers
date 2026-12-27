@@ -2,10 +2,11 @@
 mod network_routing;
 
 use std::{
+    collections::HashSet,
     ffi::{c_void, CString},
     sync::{
         atomic::{AtomicUsize, Ordering},
-        OnceLock,
+        LazyLock, Mutex, OnceLock,
     },
 };
 
@@ -30,7 +31,9 @@ static STRING_NEW: OnceLock<unsafe extern "system" fn(*const i8) -> usize> = Onc
 static TRACE: OnceLock<bool> = OnceLock::new();
 static TRACE_CALLS: AtomicUsize = AtomicUsize::new(0);
 static PACKAGE_LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LOGGED_ROUTES: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 const TRACE_CALL_LIMIT: usize = 64;
+const LOGGED_ROUTE_LIMIT: usize = 128;
 
 pub struct Http;
 
@@ -450,11 +453,16 @@ impl Http {
         let Some(string_new) = STRING_NEW.get() else { return };
         let new_pointer = string_new(replacement.as_ptr());
         if new_pointer != 0 {
-            plog!(
-                "[lucia] routed {} -> {}",
-                safe_url(&original),
-                safe_url(&replacement.to_string_lossy())
-            );
+            let orig_safe = safe_url(&original);
+            if let Ok(mut seen) = LOGGED_ROUTES.try_lock() {
+                if seen.len() < LOGGED_ROUTE_LIMIT && seen.insert(orig_safe.clone()) {
+                    plog!(
+                        "[lucia] routed {} -> {} (further repeats suppressed)",
+                        orig_safe,
+                        safe_url(&replacement.to_string_lossy())
+                    );
+                }
+            }
             (*reg).rdx = new_pointer as u64;
         }
     }

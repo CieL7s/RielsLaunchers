@@ -439,6 +439,8 @@ namespace AscNet.GameServer.Handlers
 
             foreach (int channelId in validChannels)
                 P2P.P2PBridge.PublishWorldChat(senderSession, channelId, message);
+            if (message.MsgType == ChatMsgType.Normal)
+                WorldChatBot.OnPlayerWorldMessage(validChannels[0], message.Content);
         }
 
         internal static List<int> GetActiveWorldChannels()

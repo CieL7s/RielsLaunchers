@@ -8,7 +8,7 @@ namespace AscNet.GameServer.Commands
         public ChatBotCommand(Session session, string[] args, bool validate = true) : base(session, args, validate) { }
 
         public override string Help =>
-            "Control the offline local World Chat NPC bot (status|on|off|now).";
+            "Control the offline simulated World Chat (status|on|off|now).";
 
         [Argument(0, @"^(status|on|off|now)$", "Operation: status, on, off, or now", ArgumentFlags.Optional | ArgumentFlags.IgnoreCase)]
         string Op { get; set; } = "status";
@@ -21,10 +21,10 @@ namespace AscNet.GameServer.Commands
                 case "on":
                     WorldChatBot.Enabled = true;
                     throw new CommandMessageCallbackException(
-                        $"World Chat NPC bot enabled (every {WorldChatBot.MinIntervalSeconds}-{WorldChatBot.MaxIntervalSeconds}s, offline only).");
+                        $"Simulated World Chat enabled (every {WorldChatBot.MinIntervalSeconds}-{WorldChatBot.MaxIntervalSeconds}s, offline only).");
                 case "off":
                     WorldChatBot.Enabled = false;
-                    throw new CommandMessageCallbackException("World Chat NPC bot disabled.");
+                    throw new CommandMessageCallbackException("Simulated World Chat disabled.");
                 case "now":
                 {
                     int channelId = ChatModule.GetSelectedWorldChannel(session.player.PlayerData.Id);
@@ -32,11 +32,11 @@ namespace AscNet.GameServer.Commands
                     throw new CommandMessageCallbackException(
                         sent is null
                             ? "No active World channel to send to."
-                            : $"Sent NPC line from {sent.NickName} to World channel {channelId}.");
+                            : $"Sent message from {sent.NickName} to World channel {channelId}.");
                 }
                 default:
                     throw new CommandMessageCallbackException(
-                        $"World Chat NPC bot is {(WorldChatBot.Enabled ? "ON" : "OFF")} ({WorldChatBot.Personas.Length} NPCs, {WorldChatBot.MinIntervalSeconds}-{WorldChatBot.MaxIntervalSeconds}s, EN/ID mixed, offline only).");
+                        $"Simulated World Chat is {(WorldChatBot.Enabled ? "ON" : "OFF")} ({WorldChatBot.Personas.Length} handles, {WorldChatBot.MinIntervalSeconds}-{WorldChatBot.MaxIntervalSeconds}s, EN/ID mixed, offline only).");
             }
         }
     }

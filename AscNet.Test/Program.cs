@@ -1212,6 +1212,11 @@ namespace AscNet.Test
                     ValidateUnlockCommand();
                     return;
                 }
+                if (args.Contains("--unlockall-command-only"))
+                {
+                    ValidateUnlockAllCommand();
+                    return;
+                }
                 if (args.Contains("--guild-command-only"))
                 {
                     ValidateGuildCommand();
@@ -7899,10 +7904,10 @@ namespace AscNet.Test
                 .Where(x => x.StartTime <= drawNow && drawNow < x.EndTime).ToList();
             AssertEqual(activeRotations.Count > 0, groups.DrawGroupInfoList.Any(group => group.Id == 12),
                 "Draw group 12 visibility matches active DrawPredict schedule");
-            // Fate rerun (13) shares the same schedule but its threshold law is not
-            // authoritative, so it stays unadvertised even while rotations are active.
-            AssertEqual(false, groups.DrawGroupInfoList.Any(group => group.Id == 13),
-                "Fate draw group 13 stays unadvertised without an authoritative threshold law");
+            // Fate rerun (13) shares the same DrawPredict schedule under the local
+            // fork's uniform 80-100 Fate pity policy.
+            AssertEqual(activeRotations.Count > 0, groups.DrawGroupInfoList.Any(group => group.Id == 13),
+                "Fate draw group 13 visibility matches active DrawPredict schedule under local policy");
             foreach (DrawGroupInfo advertisedGroup in groups.DrawGroupInfoList)
             {
                 InvokeRegisteredRequestHandler(

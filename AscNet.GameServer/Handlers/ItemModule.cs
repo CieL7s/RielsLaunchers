@@ -671,6 +671,14 @@ namespace AscNet.GameServer.Handlers
                         goods.AddRange(affection);
                         return true;
                     }
+                    if (LocalPackDropPolicy.Applies(item.Id))
+                    {
+                        if (!LocalPackDropPolicy.TryGrant(item.Id, count, out List<RewardGoodsTable> localGoods)
+                            || localGoods.Any(row => RewardHandler.GetRewardType(row) is null))
+                            return false;
+                        goods.AddRange(localGoods);
+                        return true;
+                    }
                     if (!EquipmentOverclockDropPolicy.TryResolve(sourceId,
                             out IReadOnlyList<RewardGoodsTable> pool, out int countPerBox)
                         || (long)count * countPerBox > int.MaxValue)

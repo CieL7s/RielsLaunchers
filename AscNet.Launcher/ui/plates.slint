@@ -89,7 +89,7 @@ export component SettingsPlate inherits PlateFrame {
                     }
                     SettingRow {
                         title: @tr("Restore original files");
-                        detail: @tr("Puts the game's own files back and removes the AscNet patch.");
+                        detail: @tr("Puts the game's own files back and removes the Riels Server patch.");
                         Btn { width: 120px; horizontal-stretch: 0; text: @tr("Restore"); enabled: S.can-restore; clicked => { S.restore-files(); } }
                     }
                 }
@@ -136,7 +136,7 @@ export component SettingsPlate inherits PlateFrame {
                 VerticalLayout {
                     spacing: 2px;
                     Text {
-                        text: @tr("AscNet Launcher {}", S.launcher-version);
+                        text: @tr("Riels Launcher {}", S.launcher-version);
                         color: #7d838e;
                         font-size: 11px;
                     }

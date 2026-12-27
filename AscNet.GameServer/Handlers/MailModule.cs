@@ -48,13 +48,8 @@ namespace AscNet.GameServer.Handlers
         /// </summary>
         internal static bool EnsureFreeNoticeMails(Player player, long now, bool hosted)
         {
-            string region = FreeNotice.RegionOf(player);
-            bool changed = UpsertNoticeMail(player, now, FreeNotice.MailId, FreeNotice.MailSender(region), FreeNotice.Title(region),
-                FreeNotice.MailContent(region), forceUnread: false);
-            if (hosted)
-                return UpsertNoticeMail(player, now, FreeNotice.HostedMailId, FreeNotice.MailSender(region), FreeNotice.HostedTitle(region),
-                    FreeNotice.HostedMailContent(region), forceUnread: true) | changed;
-            return player.Mails.RemoveAll(mail => mail.Id == FreeNotice.HostedMailId) > 0 | changed;
+            // Local fork: omit the in-game InfiniteLoop free notice mail while keeping launcher attribution intact.
+            return player.Mails.RemoveAll(mail => mail.Id == FreeNotice.MailId || mail.Id == FreeNotice.HostedMailId) > 0;
         }
 
         private static bool UpsertNoticeMail(Player player, long now, string id, string sender, string title, string content, bool forceUnread)

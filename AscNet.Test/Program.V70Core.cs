@@ -667,14 +667,44 @@ internal static partial class Program
                 Player.collection.DeleteOne(doc => doc.PlayerData.Id == player.PlayerData.Id);
             }
 
-            // CRITICAL (AGENTS.md): Fate banners 2530..2540 and Fate Anniversary group 18 / draw 6125 MUST STAY CLOSED
-            AssertEqual(false, groups.Any(g => g.Id == 15), "Fate group 15 stays closed in 7.0");
-            AssertEqual(false, groups.Any(g => g.Id == 18), "Fate Anniversary group 18 stays closed in 7.0");
-            AssertEqual(true, drawInfo.Invoke(null, [6125, player]) is null, "Fate Anniversary draw 6125 MUST stay closed");
-            for (int fateDrawId = 2530; fateDrawId <= 2540; fateDrawId++)
+            // Local fork policy (user-approved): Fate group 15 opens Chaos Fate 2530 and Lucia rerun Fate 2540;
+            // Fate Anniversary selectable group 18 / draw 6125 opens via DrawActivityTargetShow row 5.
+            AssertEqual(true, groups.Any(g => g.Id == 15), "Fate group 15 opens in 7.0 under local policy");
+            AssertEqual(true, groups.Any(g => g.Id == 18), "Fate Anniversary group 18 opens in 7.0 under local policy");
+            DrawInfo? draw6125 = (DrawInfo?)drawInfo.Invoke(null, [6125, player]);
+            AssertEqual(true, draw6125 is DrawInfo { GroupId: 18, MaxBottomTimes: >= 80 and <= 100 },
+                "Fate Anniversary draw 6125 is served under local policy");
+            DrawAdjustActivityInfo annivFateAdjust = adjusts.Single(a => a.DrawGroupId == 18);
+            AssertEqual(true, annivFateAdjust.ActivityId != annivAdjust.ActivityId,
+                "Fate Anniversary uses its own DrawActivityTargetShow activity id");
+            AssertEqual(false, (bool)hasSelection.Invoke(null, [player, 6125])!,
+                "Fate Anniversary rejects draws before target selection");
+            Player.collection.DeleteOne(doc => doc.PlayerData.Id == player.PlayerData.Id);
+            Player.collection.InsertOne(player);
+            try
             {
-                AssertEqual(true, drawInfo.Invoke(null, [fateDrawId, player]) is null,
-                    $"Fate banner {fateDrawId} MUST stay closed");
+                AssertEqual(0, (int)setTarget.Invoke(null, [player, annivFateAdjust.ActivityId, 1061003])!,
+                    "Fate Anniversary selects target 1061003");
+                AssertEqual(true, (bool)hasSelection.Invoke(null, [player, 6125])!,
+                    "Fate Anniversary allows draw after target selection");
+                PlayerDrawPityRound fateRound = (PlayerDrawPityRound)getPityRound.Invoke(null, [player, draw6125!, new DrawFixedRandom(0)])!;
+                fateRound.Misses = fateRound.Limit - 1;
+                RewardGoods fatePityReward = ((List<RewardGoods>)drawCard.Invoke(null, [player, 6125, 0])!).Single();
+                AssertEqual(1061003, fatePityReward.TemplateId, "Fate Anniversary pity returns selected 100% Up target");
+            }
+            finally
+            {
+                Player.collection.DeleteOne(doc => doc.PlayerData.Id == player.PlayerData.Id);
+            }
+            AssertEqual(true, drawInfo.Invoke(null, [2530, player]) is DrawInfo { MaxBottomTimes: >= 80 and <= 100 },
+                "Chaos Fate banner 2530 is served under local policy");
+            AssertEqual(true, drawInfo.Invoke(null, [2540, player]) is DrawInfo { MaxBottomTimes: >= 80 and <= 100 },
+                "Lucia rerun Fate banner 2540 is served under local policy");
+            for (int fateDrawId = 2531; fateDrawId <= 2539; fateDrawId++)
+            {
+                DrawInfo? rotInfo = (DrawInfo?)drawInfo.Invoke(null, [fateDrawId, player]);
+                AssertEqual(true, rotInfo is null || (rotInfo.GroupId == 13 && rotInfo.MaxBottomTimes is >= 80 and <= 100),
+                    $"Fate rotation banner {fateDrawId} is either out-of-window or valid Group 13 Fate");
             }
         }
         finally

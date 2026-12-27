@@ -321,6 +321,17 @@ namespace AscNet.GameServer.Handlers
                 player.SaveChecked();
         }
 
+        // Local AscNet policy: Celica UI/menu popups triggered by owning collection entries
+        // (character/equip/CUB/wardrobe/scene/awakening/overrun/leap). Leaves GuideType 2 (Novice Stage,
+        // Motion Comic), RewardId > 0, BigWorldGuideGroup, SP tutorial stage (52962), Course (50602),
+        // and all combat, story, event, and mode guides untouched.
+        private static readonly int[] CollectionUiGuideIds =
+        [
+            50301, 50501, 50612, 50804, 52961, 53401, 53404, 53501,
+            54031, 54032, 54101, 60721, 60722, 60741, 61211, 61212,
+            61213, 63220
+        ];
+
         internal static void SkipCommonGuides(Player player)
         {
             player.PlayerData.GuideData ??= new();
@@ -330,6 +341,29 @@ namespace AscNet.GameServer.Handlers
                 if (completedGuides.Add(guide.Id))
                     player.PlayerData.GuideData.Add(guide.Id);
             }
+        }
+
+        internal static List<int> SkipCollectionUiGuides(Player player)
+        {
+            player.PlayerData.GuideData ??= new();
+            HashSet<long> completedGuides = new(player.PlayerData.GuideData);
+            List<int> added = [];
+            foreach (int id in CollectionUiGuideIds)
+            {
+                if (!GuideGroups.Value.TryGetValue(id, out GuideGroupTable? guide)
+                    || guide.GuideType != 1
+                    || guide.Ignore != 0
+                    || guide.RewardId != 0)
+                {
+                    continue;
+                }
+                if (completedGuides.Add(id))
+                {
+                    player.PlayerData.GuideData.Add(id);
+                    added.Add(id);
+                }
+            }
+            return added;
         }
 
         private static bool IsValidGuide(int guideGroupId)

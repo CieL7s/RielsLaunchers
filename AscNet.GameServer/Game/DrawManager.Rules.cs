@@ -39,13 +39,11 @@ internal static partial class DrawManager
         throw new InvalidDataException($"Missing base probability for draw {draw.Id}");
     }
 
-    // Fate groups publish an integer pity range but no authoritative threshold
-    // weights exist, so those groups fail closed rather than run on a substitute
-    // distribution. A group with no DrawServerRule row has no pity law at all and
-    // fails the same closed gate before Rule(draw) can throw mid-request. See
-    // Resources/Configs/draw-rules-source.md.
+    // Local fork policy (user-approved, not recovered retail parity): variable-pity
+    // Fate groups (PityMin < PityMax) sample a uniform integer limit in [PityMin, PityMax].
+    // Ruleless or invalid-range groups still fail closed before Rule(draw) can throw.
     private static bool HasAvailablePityLaw(DrawInfo draw) =>
-        Rules.TryGetValue(draw.GroupId, out var rule) && rule.PityMin == rule.PityMax;
+        Rules.TryGetValue(draw.GroupId, out var rule) && rule.PityMin > 0 && rule.PityMax >= rule.PityMin;
 
     private static PlayerDrawPityRound GetPityRound(Player player, DrawInfo draw, Random random)
     {
@@ -72,7 +70,7 @@ internal static partial class DrawManager
             round.HasObtainedRare = oldCount >= rule.FirstPity && oldCount > 0;
             round.Misses = oldCount % (oldCount < rule.FirstPity ? rule.FirstPity : rule.PityMax);
         }
-        round.Limit = NextLimit(rule, round);
+        round.Limit = NextLimit(rule, round, random);
         player.DrawState.PityRounds[rule.PityGroupId] = round;
         player.DrawState.HasUnsavedPityRounds = true;
         return round;
@@ -92,20 +90,29 @@ internal static partial class DrawManager
         return player.DrawState.HasUnsavedPityRounds;
     }
 
-    private static int NextLimit(DrawServerRuleTable rule, PlayerDrawPityRound round)
+    private static int NextLimit(DrawServerRuleTable rule, PlayerDrawPityRound round, Random random)
     {
         if (!round.HasObtainedRare && rule.FirstPity > 0) return rule.FirstPity;
         if (rule.PityMin == rule.PityMax) return rule.PityMin;
+        if (rule.PityMin > 0 && rule.PityMax > rule.PityMin)
+            return random.Next(rule.PityMin, rule.PityMax + 1);
         throw new InvalidDataException($"Draw group {rule.GroupId} pity range {rule.PityMin}-{rule.PityMax} has no authoritative threshold law");
     }
 
     private static double OverallRareProbability(DrawInfo draw)
     {
         DrawServerRuleTable rule = Rule(draw);
-        if (rule.PityMin != rule.PityMax)
-            throw new InvalidDataException($"Draw group {rule.GroupId} combined rate needs the missing threshold law");
         double baseRate = RareProbability(draw);
-        return baseRate / (1 - Math.Pow(1 - baseRate, rule.PityMax));
+        if (rule.PityMin == rule.PityMax)
+            return baseRate / (1 - Math.Pow(1 - baseRate, rule.PityMax));
+        if (rule.PityMin > 0 && rule.PityMax > rule.PityMin)
+        {
+            // Local fork policy: exact combined rate under uniform integer limit in [PityMin, PityMax].
+            double expectedPulls = Enumerable.Range(rule.PityMin, rule.PityMax - rule.PityMin + 1)
+                .Average(limit => (1 - Math.Pow(1 - baseRate, limit)) / baseRate);
+            return 1d / expectedPulls;
+        }
+        throw new InvalidDataException($"Draw group {rule.GroupId} pity range {rule.PityMin}-{rule.PityMax} has no authoritative threshold law");
     }
 
     private static int[] PreviewIds(DrawInfo draw)
@@ -152,7 +159,7 @@ internal static partial class DrawManager
             {
                 round.HasObtainedRare = true;
                 round.Misses = 0;
-                round.Limit = NextLimit(rule, round);
+                round.Limit = NextLimit(rule, round, random);
             }
             else
             {
@@ -180,7 +187,7 @@ internal static partial class DrawManager
             round.GuaranteedTarget = rule.Calibration != 0 && hasTarget && id != target;
             round.HasObtainedRare = true;
             round.Misses = 0;
-            round.Limit = NextLimit(rule, round);
+            round.Limit = NextLimit(rule, round, random);
         }
         else
         {

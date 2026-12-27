@@ -16,11 +16,11 @@ internal static class ServerText
         Pick(region, "System - Lucia", "システム - ルシア", "系統 - 露西亞", "시스템 - 루시아", "系统 - 露西亚");
 
     public static string LoginGreeting(string? region, string player, string freeNotice) => Pick(region,
-        $"Hello {player}! {freeNotice}\n\nTry '/help' to get started",
-        $"こんにちは、{player}さん!{freeNotice}\n\n「/help」で始めましょう",
-        $"你好,{player}!{freeNotice}\n\n輸入「/help」開始使用",
-        $"안녕하세요, {player}님! {freeNotice}\n\n'/help'를 입력해 시작하세요",
-        $"你好,{player}!{freeNotice}\n\n输入“/help”开始使用");
+        $"Hello {player}! Welcome to Riels Server.\n\nTry '/help' to get started",
+        $"こんにちは、{player}さん! Riels Serverへようこそ。\n\n「/help」で始めましょう",
+        $"你好,{player}! 歡迎來到 Riels Server。\n\n輸入「/help」開始使用",
+        $"안녕하세요, {player}님! Riels Server에 오신 것을 환영합니다.\n\n'/help'를 입력해 시작하세요",
+        $"你好,{player}! 欢迎来到 Riels Server。\n\n输入“/help”开始使用");
 
     public static string StrongholdSender(string? region) =>
         Pick(region, "Norman Revival Plan", "ノルマン復興戦", "諾曼復興戰", "노르만 부흥전", "诺曼复兴战");

@@ -4850,7 +4850,7 @@ internal static partial class DrawManager
                 IsShowBubble = false,
                 BtnDrawCount = [1, 10],
             },
-            "Anniversary" => new DrawInfo
+            "Anniversary" or "AnniversaryFate" => new DrawInfo
             {
                 DrawType = 3,
                 UseItemId = 50005,
@@ -5254,26 +5254,47 @@ internal static partial class DrawManager
     // Extracted from installed GuideData's UiNewDrawMain PanelBanner/<group>/PanelSwitchS targets.
     private static readonly Lazy<int> MemberTargetCalibrationGuideId = new(() =>
         TableReaderV2.Parse<DrawCalibrationGuideTable>().Single(row => row.DrawGroupId == 1).GuideGroupId);
-    // 7.0 Anniversary Limited (GroupId 17, DrawId 5125) selects its 100% Up S-rank via DrawAdjustTargetRequest;
-    // DrawActivityTargetShow's empty-BannerPrefab row keeps the banner prefab (DrawCollaborationV700Zhounian01) and hides Check Event rules.
+    // 7.0 Anniversary Limited (GroupId 17, DrawId 5125) and Fate Anniversary Limited (GroupId 18, DrawId 6125)
+    // select their 100% Up S-rank via DrawAdjustTargetRequest using DrawActivityTargetShow empty-BannerPrefab rows (4 and 5).
     private static readonly Lazy<int> AnniversaryTargetActivityId = new(() =>
         TableReaderV2.Parse<DrawActivityTargetShowTable>()
             .Where(row => row.Id > 0 && string.IsNullOrWhiteSpace(row.BannerPrefab))
             .Select(row => row.Id).DefaultIfEmpty().Min());
-    private static readonly Lazy<int[]> AnniversaryTargetCandidates = new(() =>
-        DrawsByGroup.TryGetValue(17, out List<DrawInfo>? draws)
-            ? draws.SelectMany(RarePool).Distinct().Order().ToArray()
-            : []);
+    private static readonly Lazy<int> AnniversaryFateTargetActivityId = new(() =>
+        TableReaderV2.Parse<DrawActivityTargetShowTable>()
+            .Where(row => row.Id > 0 && string.IsNullOrWhiteSpace(row.BannerPrefab))
+            .Select(row => row.Id).DefaultIfEmpty().Max());
+    private static readonly Lazy<Dictionary<int, int[]>> AnniversaryCandidatesByGroup = new(() =>
+        new[] { 17, 18 }.ToDictionary(
+            groupId => groupId,
+            groupId => DrawsByGroup.TryGetValue(groupId, out List<DrawInfo>? draws)
+                ? draws.SelectMany(RarePool).Distinct().Order().ToArray()
+                : []));
+
+    private static int AnniversaryActivityIdForGroup(int groupId) => groupId switch
+    {
+        17 => AnniversaryTargetActivityId.Value,
+        18 when AnniversaryFateTargetActivityId.Value != AnniversaryTargetActivityId.Value => AnniversaryFateTargetActivityId.Value,
+        _ => 0
+    };
+
+    private static int AnniversaryGroupForActivityId(int activityId)
+    {
+        if (activityId == 0) return 0;
+        if (activityId == AnniversaryTargetActivityId.Value) return 17;
+        if (activityId == AnniversaryFateTargetActivityId.Value) return 18;
+        return 0;
+    }
 
     internal static bool RequiresSelectedActivityTarget(DrawInfo draw) =>
-        draw.GroupId == 17 && draw.ResourceIds.GetValueOrDefault(1) == 0;
+        draw.GroupId is 17 or 18 && draw.ResourceIds.GetValueOrDefault(1) == 0;
 
     internal static int GetActiveActivityTargetId(Player player, int groupId)
     {
-        if (groupId != 17)
+        if (!AnniversaryCandidatesByGroup.Value.TryGetValue(groupId, out int[]? candidates))
             return 0;
-        int targetId = player.DrawState?.ActivityTargetByGroup?.GetValueOrDefault(17) ?? 0;
-        return AnniversaryTargetCandidates.Value.Contains(targetId) ? targetId : 0;
+        int targetId = player.DrawState?.ActivityTargetByGroup?.GetValueOrDefault(groupId) ?? 0;
+        return candidates.Contains(targetId) ? targetId : 0;
     }
 
     public static bool HasValidDrawSelection(Player player, int drawId) =>
@@ -5299,21 +5320,26 @@ internal static partial class DrawManager
                 EffectTargetTemplateIds = [.. MemberTargetCalibrationTargets.Value]
             });
         }
-        if (AnniversaryTargetActivityId.Value != 0 && AnniversaryTargetCandidates.Value.Length > 0
-            && GroupsById.TryGetValue(17, out var anniversaryGroup) && IsActive(anniversaryGroup) && HasActiveDraws(anniversaryGroup))
+        foreach (int groupId in new[] { 17, 18 })
         {
+            int activityId = AnniversaryActivityIdForGroup(groupId);
+            int[] candidates = AnniversaryCandidatesByGroup.Value.GetValueOrDefault(groupId, []);
+            if (activityId == 0 || candidates.Length == 0
+                || !GroupsById.TryGetValue(groupId, out var anniversaryGroup)
+                || !IsActive(anniversaryGroup) || !HasActiveDraws(anniversaryGroup))
+                continue;
             // AscNet local policy (missing retail switch/calendar config): unlimited target selection on Anniversary Limited.
             result.Add(new()
             {
-                ActivityId = AnniversaryTargetActivityId.Value,
-                DrawGroupId = 17,
+                ActivityId = activityId,
+                DrawGroupId = groupId,
                 ActivityStatus = 1,
                 AdjustTimes = 0,
                 TargetTimes = 0,
                 MaxSwitchDrawIdCount = 0,
-                SwitchDrawIdCount = player.DrawState?.SwitchCountByGroup.GetValueOrDefault(17) ?? 0,
-                TargetId = GetActiveActivityTargetId(player, 17),
-                EffectTargetTemplateIds = [.. AnniversaryTargetCandidates.Value]
+                SwitchDrawIdCount = player.DrawState?.SwitchCountByGroup.GetValueOrDefault(groupId) ?? 0,
+                TargetId = GetActiveActivityTargetId(player, groupId),
+                EffectTargetTemplateIds = [.. candidates]
             });
         }
         return result;
@@ -5322,24 +5348,26 @@ internal static partial class DrawManager
     public static int SetMemberTargetCalibration(Player player, int activityId, int targetId)
     {
         if (activityId == 0) return 20018027;
-        if (activityId == AnniversaryTargetActivityId.Value)
+        int anniversaryGroupId = AnniversaryGroupForActivityId(activityId);
+        if (anniversaryGroupId != 0)
         {
+            int[] candidates = AnniversaryCandidatesByGroup.Value.GetValueOrDefault(anniversaryGroupId, []);
             DrawAdjustActivityInfo? anniversary = GetDrawAdjustActivityInfos(player)
-                .FirstOrDefault(info => info.ActivityId == activityId && info.DrawGroupId == 17);
+                .FirstOrDefault(info => info.ActivityId == activityId && info.DrawGroupId == anniversaryGroupId);
             if (anniversary is null) return 20018026;
-            if (targetId != 0 && !AnniversaryTargetCandidates.Value.Contains(targetId)) return 20018024;
+            if (targetId != 0 && !candidates.Contains(targetId)) return 20018024;
             if (anniversary.TargetId == targetId) return 0;
             EnsureState(player);
             player.DrawState.ActivityTargetByGroup ??= new();
-            int previousTarget = player.DrawState.ActivityTargetByGroup.GetValueOrDefault(17);
-            int previousSwitch = player.DrawState.SwitchCountByGroup.GetValueOrDefault(17);
-            player.DrawState.ActivityTargetByGroup[17] = targetId;
-            player.DrawState.SwitchCountByGroup[17] = previousSwitch + 1;
+            int previousTarget = player.DrawState.ActivityTargetByGroup.GetValueOrDefault(anniversaryGroupId);
+            int previousSwitch = player.DrawState.SwitchCountByGroup.GetValueOrDefault(anniversaryGroupId);
+            player.DrawState.ActivityTargetByGroup[anniversaryGroupId] = targetId;
+            player.DrawState.SwitchCountByGroup[anniversaryGroupId] = previousSwitch + 1;
             try { player.SaveChecked(); }
             catch
             {
-                player.DrawState.ActivityTargetByGroup[17] = previousTarget;
-                player.DrawState.SwitchCountByGroup[17] = previousSwitch;
+                player.DrawState.ActivityTargetByGroup[anniversaryGroupId] = previousTarget;
+                player.DrawState.SwitchCountByGroup[anniversaryGroupId] = previousSwitch;
                 throw;
             }
             return 0;

@@ -282,10 +282,10 @@ namespace AscNet.SDKServer.Controllers
             ClientRegions.FromPackage(ctx.Request.RouteValues["package"] as string) ?? ClientRegions.Default;
 
         private static string HandleLoginNoticeRequest(HttpContext ctx) =>
-            FreeNotice.LoginNotice(NoticeRegion(ctx)).ToString(Formatting.None);
+            Serialize(null);
 
         private static string HandleScrollTextNoticeRequest(HttpContext ctx) =>
-            FreeNotice.ScrollTextNotice(NoticeRegion(ctx)).ToString(Formatting.None);
+            Serialize(null);
 
         private static readonly Lazy<string?> SelfChoiceLottoSkipId = new(() =>
             TableReaderV2.Parse<SkipFunctionalTable>()
@@ -425,7 +425,6 @@ namespace AscNet.SDKServer.Controllers
             if (!GameNoticeCache.TryGetValue(key, out CachedCompressedPayload? cached))
             {
                 JArray notices = TryReadNoticeFixture(ctx, "GameNotice.json", out string fixtureJson) ? JArray.Parse(fixtureJson) : new JArray();
-                notices.Insert(0, FreeNotice.GameNotice(region));
                 cached = CachedCompressedPayload.FromText(notices.ToString(Formatting.None), "text/plain; charset=utf-8");
                 if (GameNoticeCache.Count >= 128)
                     GameNoticeCache.Clear();
@@ -511,8 +510,6 @@ namespace AscNet.SDKServer.Controllers
             string fileName = Path.GetFileName(GetRouteValue(ctx, "fileName"));
             if (!fileName.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
                 return Results.NotFound();
-            if (FreeNotice.RegionFromHtmlName(fileName) is { } freeRegion)
-                return Results.Text(FreeNotice.NoticeHtml(freeRegion), "text/html; charset=utf-8");
 
             if (NoticeHtmlCache.TryGetValue(fileName, out CachedCompressedPayload? cachedHtml))
                 return cachedHtml.ToHttpResult(ctx);

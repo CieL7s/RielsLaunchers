@@ -756,7 +756,7 @@
           {
             "Key": "ServerListStr",
             "Type": "string",
-            "Value": "North America#{origin}/api/Login/Login|Europe#{origin}/api/Login/Login|Asia-Pacific#{origin}/api/Login/Login"
+            "Value": "Riels Server#{origin}/api/Login/Login"
           },
           {
             "Key": "IndexMd5",
@@ -1867,7 +1867,7 @@
           {
             "Key": "ServerListStr",
             "Type": "string",
-            "Value": "North America#{origin}/api/Login/Login|Europe#{origin}/api/Login/Login|Asia-Pacific#{origin}/api/Login/Login"
+            "Value": "Riels Server#{origin}/api/Login/Login"
           },
           {
             "Key": "IndexMd5",
@@ -2978,7 +2978,7 @@
           {
             "Key": "ServerListStr",
             "Type": "string",
-            "Value": "North America#{origin}/api/Login/Login|Europe#{origin}/api/Login/Login|Asia-Pacific#{origin}/api/Login/Login"
+            "Value": "Riels Server#{origin}/api/Login/Login"
           },
           {
             "Key": "IndexMd5",

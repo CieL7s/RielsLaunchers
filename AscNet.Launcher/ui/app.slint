@@ -58,7 +58,7 @@ component LinkButton inherits Rectangle {
 }
 
 export component App inherits Window {
-    title: "AscNet Launcher";
+    title: "Riels Launcher";
     icon: @image-url("../packaging/icon/ascnet-256.png");
     no-frame: true;
     preferred-width: 1280px;
@@ -104,7 +104,7 @@ export component App inherits Window {
                 padding-left: 10px;
                 padding-right: 10px;
                 spacing: 10px;
-                Text { text: @tr("AscNet"); color: #e9ebef; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                Text { text: @tr("Riels Server"); color: #e9ebef; font-size: 14px; font-weight: 600; vertical-alignment: center; }
                 Text { text: @tr("Punishing: Gray Raven"); color: #9aa0aa; font-size: 12px; vertical-alignment: center; }
                 if S.chip != "" : VerticalLayout {
                     alignment: center;
@@ -211,7 +211,7 @@ export component App inherits Window {
                         warn: !S.has-game;
                     }
                     StatusRow {
-                        key: @tr("AscNet patch");
+                        key: @tr("Riels Server patch");
                         value: S.patch == PatchLabel.current ? @tr("Current")
                             : S.patch == PatchLabel.update-available ? @tr("Update available")
                             : S.patch == PatchLabel.unsupported ? @tr("Unsupported")

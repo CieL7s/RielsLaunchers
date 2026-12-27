@@ -1541,6 +1541,16 @@ return require("XCommon/Json").decode([==[
    "id": "cosmetics",
    "commands": [
     {
+     "cmd": "unlockall",
+     "actions": [
+      {
+       "id": "run",
+       "line": [],
+       "confirm": "w.unlockall"
+      }
+     ]
+    },
+    {
      "cmd": "unlock",
      "actions": [
       {
@@ -1751,7 +1761,7 @@ return require("XCommon/Json").decode([==[
   "w.stage": {"en": "This replaces all your main-stage records with a cleared state.", "zh-TW": "這會把所有主線關卡紀錄替換為已通關狀態。", "ko": "모든 메인 스테이지 기록이 클리어 상태로 교체됩니다.", "ja": "全メインステージの記録がクリア済みの状態に置き換わります。", "zh-CN": "这会把所有主线关卡记录替换为已通关状态。"},
   "w.dmg": {"en": "This changes War Zone scoring for EVERY player on this server.", "zh-TW": "這會改變此伺服器上所有玩家的戰區計分。", "ko": "이 서버의 모든 플레이어의 워존 점수에 영향을 줍니다.", "ja": "このサーバーの全プレイヤーの戦区スコアが変わります。", "zh-CN": "这会改变此服务器上所有玩家的战区计分。"},
   "w.reset": {"en": "This resets your progress for this mode.", "zh-TW": "這會重置你在此模式的進度。", "ko": "이 모드의 진행 상황이 초기화됩니다.", "ja": "このモードの進行状況が初期化されます。", "zh-CN": "这会重置你在此模式的进度。"},
-  "u.title": {"en": "AscNet Menu", "zh-TW": "AscNet 選單", "ko": "AscNet 메뉴", "ja": "AscNet メニュー", "zh-CN": "AscNet 菜单"},
+  "u.title": {"en": "Riels Menu", "zh-TW": "Riels 選單", "ko": "Riels 메뉴", "ja": "Riels メニュー", "zh-CN": "Riels 菜单"},
   "u.runconfirm": {"en": "Run...", "zh-TW": "執行...", "ko": "실행...", "ja": "実行...", "zh-CN": "执行..."},
   "f.amount.hint": {"en": "Number or max", "zh-TW": "數字或 max", "ko": "숫자 또는 max", "ja": "数値または max", "zh-CN": "数字或 max"},
   "f.tier.hint": {"en": "ID or name", "zh-TW": "ID或名稱", "ko": "ID 또는 이름", "ja": "IDまたは名前", "zh-CN": "ID或名称"},
@@ -1797,6 +1807,10 @@ return require("XCommon/Json").decode([==[
   "l.attrib": {"en": "Attribute", "zh-TW": "屬性", "ko": "속성", "ja": "属性", "zh-CN": "属性"},
   "g.cosmetics": {"en": "Cosmetics", "zh-TW": "外觀", "ko": "꾸미기", "ja": "コスメティック", "zh-CN": "外观"},
   "c.unlock": {"en": "Cosmetics", "zh-TW": "外觀", "ko": "꾸미기", "ja": "コスメティック", "zh-CN": "外观"},
+  "c.unlockall": {"en": "Unlock collection", "zh-TW": "解鎖全部收藏", "ko": "컬렉션 전체 해금", "ja": "コレクション全解放", "zh-CN": "解锁全部收藏"},
+  "c.unlockall.help": {"en": "Unlock all characters, gear, CUBs, coatings, scenes, themes and cosmetics without maxing currencies, levels, skills or story stages. Skips only Celica UI popups for collection menus.", "zh-TW": "解鎖所有角色、裝備、方塊獸、塗裝、場景、主題與外觀，不改變貨幣、等級、技能或關卡進度。僅略過收藏選單的賽利卡介面教學。", "ko": "재화, 레벨, 스킬, 스토리 진행도를 올리지 않고 모든 캐릭터, 장비, 큐브, 코팅, 배경, 테마 및 꾸미기를 해금합니다. 컬렉션 메뉴의 세리카 UI 안내만 건너뜁니다.", "ja": "通貨・レベル・スキル・ストーリー進行を変更せず、全キャラ・装備・キューブ・コーティング・シーン・テーマ・コスメを解放します。コレクション画面のセリカUI案内のみスキップします。", "zh-CN": "解锁所有角色、装备、方块兽、涂装、场景、主题与外观，不改变货币、等级、技能或关卡进度。仅跳过收藏菜单的赛利卡界面教学。"},
+  "a.unlockall.run": {"en": "Unlock collection (keep currencies)", "zh-TW": "解鎖收藏（保留貨幣）", "ko": "컬렉션 해금 (재화 유지)", "ja": "コレクション解放（通貨維持）", "zh-CN": "解锁收藏（保留货币）"},
+  "w.unlockall": {"en": "Unlocks all characters, weapons/memories (Lv.1), CUBs, coatings, scenes/themes, cosmetics and 1x dorm furniture. Leaves Black Cards, Cogs, items, levels, skills and story/combat tutorials untouched.", "zh-TW": "將解鎖所有角色、武器/意識(Lv.1)、方塊獸、塗裝、場景/主題、外觀與各1件宿舍家具。黑卡、螺母、道具、等級、技能與劇情/戰鬥教學不受影響。", "ko": "모든 캐릭터, 무기/의식(Lv.1), 큐브, 코팅, 배경/테마, 꾸미기 및 기숙사 가구 각 1개를 해금합니다. 블랙카드, 코그, 아이템, 레벨, 스킬 및 스토리/전투 튜토리얼은 변경되지 않습니다.", "ja": "全キャラ・武器/意識(Lv.1)・キューブ・コーティング・シーン/テーマ・コスメ・寮家具各1個を解放します。黒カード・ナット・アイテム・レベル・スキル・ストーリー/戦闘チュートリアルは変更されません。", "zh-CN": "将解锁所有角色、武器/意识(Lv.1)、方块兽、涂装、场景/主题、外观与各1件宿舍家具。黑卡、螺母、道具、等级、技能与剧情/战斗教学不受影响。"},
   "c.unlock.help": {"en": "Unlock medals, nameplates, emoji, titles, chat boards and portraits, or add dorm furniture.", "zh-TW": "解鎖勳章、銘牌、表情、稱號、聊天框與頭像,或新增宿舍家具。", "ko": "훈장, 명패, 이모티콘, 칭호, 채팅 보드, 초상화를 해금하거나 기숙사 가구를 추가합니다.", "ja": "メダル、ネームプレート、スタンプ、称号、チャットボード、ポートレートを解放、または寮の家具を追加します。", "zh-CN": "解锁勋章、铭牌、表情、称号、聊天框与头像,或添加宿舍家具。"},
   "c.cub": {"en": "Cubs", "zh-TW": "方塊獸", "ko": "큐브", "ja": "キューブ", "zh-CN": "方块兽"},
   "c.cub.help": {"en": "Add cubs and set their level, quality and skills.", "zh-TW": "新增方塊獸並設定等級、品質與技能。", "ko": "큐브를 추가하고 레벨, 품질, 스킬을 설정합니다.", "ja": "キューブを追加し、レベル・品質・スキルを設定します。", "zh-CN": "添加方块兽并设置等级、品质与技能。"},

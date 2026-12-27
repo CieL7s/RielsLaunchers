@@ -128,10 +128,10 @@ internal static partial class Program
                 AssertEqual(true, draw is not null && draw.ResourceIds[1] == target, $"draw {drawId} targets {target}");
                 AssertEqual(true, (bool)rewardReady.Invoke(null, [drawId])!, $"4.9 draw {drawId} has rewards");
             }
-            AssertEqual(false, groups.Any(row => row.Id == 15), "Leia Fate group stays closed (no threshold law)");
+            AssertEqual(true, groups.Any(row => row.Id == 15), "Leia Fate group opens under local uniform 80-100 pity policy");
             // Group 11 Tag comes from DrawServerCatalog (2 in 4.9, 8 in 7.0 Phylotree Nexus).
             AssertEqual(true, groups.Single(row => row.Id == 11).Tag is 2 or 8, "Themed banner group 11 uses current season tab");
-            AssertEqual(true, drawInfo.Invoke(null, [2520, player]) is null, "Leia Fate draw 2520 is not served");
+            AssertEqual(true, drawInfo.Invoke(null, [2520, player]) is DrawInfo { MaxBottomTimes: >= 80 and <= 100 }, "Leia Fate draw 2520 is served under local policy");
         }
         finally
         {

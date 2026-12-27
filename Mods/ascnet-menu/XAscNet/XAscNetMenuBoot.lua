@@ -4,11 +4,11 @@ local XAscNetSubMenu = require("XAscNet/XAscNetSubMenu")
 local I18n = require("XAscNet/XAscNetI18n")
 local U = CS.UnityEngine
 local MENU_TITLE = {
-    en = "AscNet Menu",
-    ja = "AscNet メニュー",
-    ko = "AscNet 메뉴",
-    ["zh-CN"] = "AscNet 菜单",
-    ["zh-TW"] = "AscNet 選單",
+    en = "Riels Menu",
+    ja = "Riels メニュー",
+    ko = "Riels 메뉴",
+    ["zh-CN"] = "Riels 菜单",
+    ["zh-TW"] = "Riels 選單",
 }
 local Boot = {}
 -- Hot reload re-runs this chunk: one hotkey object, whose update function is replaced.
@@ -33,7 +33,7 @@ end
 
 local function install()
     local ok, err = pcall(XAscNetSubMenu.Add, {
-        key = "ascnet-menu", skipId = 990003, title = I18n.Pick(MENU_TITLE), subtitle = "AscNet",
+        key = "ascnet-menu", skipId = 990003, title = I18n.Pick(MENU_TITLE), subtitle = "Riels Server",
         icon = "Assets/Product/Texture/Atlas/UiMain/UiMainIconLogoCartoon.png", open = function() menu().Open() end,
     })
     if not ok then XLog.Error("AscNet Menu: no second-menu button: " .. tostring(err)) end

@@ -1,0 +1,9 @@
+Id	PoolKind	MinQuality	MaxQuality	Count
+60003	ChristmasBlueprint	0	0	1
+90101	OverclockMaterial	3	3	1
+90110	OverclockMaterial	4	4	1
+90108	MemoryExpMaterial	1	4	1
+91000	Memory	2	4	1
+91006	Memory	6	6	1
+92000	Weapon	2	4	1
+93000	Weapon	5	5	1

@@ -554,11 +554,32 @@ internal static partial class Program
             AssertEqual(true, h.Session.player.PendingItemUse is null, "Matching coating stack retry clears pending");
         }
 
-        // Reasons these packs stay closed are in Docs/closed.md. The affection gift boxes (above) and Easter eggs (400031-400033, 400060-400062) are open via policy.
-        int[] closedPacks =
-        [
-            1050, 1051, 1052, 93000, 92000, 91006, 91000, 90101, 90110, 90107, 90108, 90104, 60003
-        ];
+        // Local fork policy (user-approved, not recovered retail weights): open the 8 packs whose
+        // descriptions name their reward category via LocalPackDropPolicy.tsv.
+        int[] localPolicyPacks = [60003, 90101, 90110, 90108, 91000, 91006, 92000, 93000];
+        using (MongoCollectionOverride mongo = MongoCollectionOverride.InstallForDailySignInCompatibility(
+            out _, out _, out _))
+        using (LoopbackSessionHarness h = new(CreateDrawCompatibilityCharacter(++uid), CreateDrawCompatibilityPlayer(uid),
+            CreateDrawCompatibilityInventory(uid, localPolicyPacks.Select(id => new Item { Id = id, Count = 2 }).ToList()),
+            "local-policy-packs"))
+        {
+            foreach (int packId in localPolicyPacks)
+            {
+                AssertEqual(true, AscNet.GameServer.Handlers.Drops.LocalPackDropPolicy.TryGetPool(packId, out IReadOnlyList<int> pool, out bool isEquip),
+                    $"LocalPackDropPolicy resolves pool for {packId}");
+                ItemUseResponse opened = OpenChoice(h, new ItemUseRequest { Id = packId, Count = 2 });
+                AssertEqual(0, opened.Code, $"Local policy pack {packId} opens");
+                if (isEquip)
+                    AssertEqual(2, opened.RewardGoodsList.Count, $"Local policy pack {packId} grants unstacked equipment");
+                else
+                    AssertEqual(2, opened.RewardGoodsList.Sum(g => g.Count), $"Local policy pack {packId} grants expected total count");
+                AssertEqual(true, opened.RewardGoodsList.Count > 0 && opened.RewardGoodsList.All(g => pool.Contains(g.TemplateId)),
+                    $"Local policy pack {packId} reward belongs to policy pool");
+            }
+        }
+
+        // Reasons these remaining packs stay closed are in Docs/closed.md.
+        int[] closedPacks = [1050, 1051, 1052, 90104, 90107];
         using (MongoCollectionOverride mongo = MongoCollectionOverride.InstallForDailySignInCompatibility(
             out _, out _, out _))
         using (LoopbackSessionHarness h = new(CreateDrawCompatibilityCharacter(++uid), CreateDrawCompatibilityPlayer(uid),
@@ -569,7 +590,7 @@ internal static partial class Program
                 RejectUnchanged(h, new ItemUseRequest { Id = closedId, Count = 1 });
             RejectMultipleUnchanged(h, new ItemUseMultipleRequest
             {
-                UseList = [new ItemUseMultipleEntry { Id = 60003, Count = 1 }]
+                UseList = [new ItemUseMultipleEntry { Id = 90104, Count = 1 }]
             });
         }
 
@@ -616,7 +637,9 @@ internal static partial class Program
 
         int unsupported = items.Values.First(row => row.ItemType == (int)AscNet.Common.ItemType.Gift
             && row.SubTypeParams.Count >= 2 && row.SubTypeParams[0] is 2 or 6
-            && row.SubTypeParams[1] is not (1003 or 1004 or 1005 or 1007 or 1008 or 1011)).Id;
+            && row.SubTypeParams[1] is not (1003 or 1004 or 1005 or 1007 or 1008 or 1011)
+            && !AscNet.GameServer.Handlers.Drops.LocalPackDropPolicy.Applies(row.Id)
+            && !AscNet.GameServer.Handlers.Drops.EasterEggPolicy.Applies(row.Id)).Id;
         foreach (ItemUseRequest request in new[]
         {
             new ItemUseRequest { Id = 60001, Count = 0 },

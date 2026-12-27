@@ -131,7 +131,7 @@ function ModList.Open()
 end
 
 local ok, err = pcall(XAscNetSubMenu.Add, {
-    key = "mod-list", skipId = 990002, title = tr("title"), subtitle = "AscNet",
+    key = "mod-list", skipId = 990002, title = tr("title"), subtitle = "Riels Server",
     icon = "Assets/Product/Texture/Atlas/UiMain/UiMainIconLogoCartoon.png",
     open = function() ModList.Open() end,
 })

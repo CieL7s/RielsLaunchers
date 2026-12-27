@@ -209,7 +209,7 @@ export global Tx {
         return (m.m >= 0 ? Tx.region-long(m.m) : @tr("Unidentified edition"))
             + " · " + (m.a != "" ? @tr("version {}", m.a) : @tr("unknown version"))
             + (mod(m.n, 2) == 1 ? " · " + @tr("Steam copy") : "")
-            + (m.n >= 2 ? " · " + @tr("AscNet patch installed") : "")
+            + (m.n >= 2 ? " · " + @tr("Riels Server patch installed") : "")
             + (m.m < 0 ? "\n" + @tr("Verifying treats it as {}; change the language above if that is wrong.", Tx.region-long(m.k)) : "");
     }
     pure public function plan(m: Msg) -> string {
@@ -225,9 +225,9 @@ export global Tx {
         if (m.id == MsgId.game-found-steam) { return @tr("Game found in your Steam library"); }
         if (m.id == MsgId.game-adopted) { return @tr("Using the game in {}", m.a); }
         if (m.id == MsgId.mongo-reused) { return @tr("Using the MongoDB already running on port {}", m.a); }
-        if (m.id == MsgId.mongo-started) { return @tr("Started MongoDB for AscNet"); }
-        if (m.id == MsgId.server-reused) { return @tr("Using the AscNet server already running at {}", m.a); }
-        if (m.id == MsgId.server-started) { return @tr("Started the AscNet server"); }
+        if (m.id == MsgId.mongo-started) { return @tr("Started MongoDB for Riels Server"); }
+        if (m.id == MsgId.server-reused) { return @tr("Using the Riels Server already running at {}", m.a); }
+        if (m.id == MsgId.server-started) { return @tr("Started the Riels Server"); }
         if (m.id == MsgId.music-unavailable) { return @tr("Background music isn't available"); }
         if (m.id == MsgId.video-unavailable) { return @tr("Background video couldn't play"); }
         if (m.id == MsgId.music-change-failed) { return @tr("Couldn't change the background music"); }
@@ -256,7 +256,7 @@ export global Tx {
         if (m.id == MsgId.mods-updated) { return @tr("Client mods updated"); }
         if (m.id == MsgId.mods-failed) { return @tr("Couldn't update client mods"); }
         if (m.id == MsgId.elevation-cancelled) { return @tr("Administrator approval was cancelled; game files were not changed"); }
-        if (m.id == MsgId.patch-unavailable) { return @tr("The AscNet patch can't be used with these game files"); }
+        if (m.id == MsgId.patch-unavailable) { return @tr("The Riels Server patch can't be used with these game files"); }
         if (m.id == MsgId.fps-migrated) { return @tr("FPS unlock moved to the game's graphics settings"); }
         if (m.id == MsgId.fps-migration-failed) { return @tr("Couldn't move the FPS setting"); }
         if (m.id == MsgId.closing-after-stop) { return @tr("Closing after the local server stops"); }
@@ -288,14 +288,14 @@ export global Tx {
         if (m.id == MsgId.hint-play) { return @tr("Everything is ready. Play starts the local server and the game."); }
         if (m.id == MsgId.hint-running) { return @tr("The game is running. Closing the launcher stops the local server."); }
         if (m.id == MsgId.hint-stopping) { return @tr("Stopping the local server…"); }
-        if (m.id == MsgId.hint-patch-unsupported) { return @tr("The AscNet patch can't be used with these game files. Check Game files, or restore the original files in Settings."); }
+        if (m.id == MsgId.hint-patch-unsupported) { return @tr("The Riels Server patch can't be used with these game files. Check Game files, or restore the original files in Settings."); }
         if (m.id == MsgId.hint-patch-repair) { return @tr("The patched game files need repair. Set up again in Settings, or restore the original files."); }
         if (m.id == MsgId.working-inspect) { return @tr("Checking the local setup…"); }
         if (m.id == MsgId.working-setup) { return @tr("Setting up the local server and patch…"); }
         if (m.id == MsgId.working-restore) { return @tr("Restoring the original game files…"); }
         if (m.id == MsgId.working-play) { return @tr("Starting the local server and the game…"); }
         if (m.id == MsgId.files-running) { return Tx.running(m.n); }
-        if (m.id == MsgId.mods-none) { return @tr("No mods yet. Set up refreshes the AscNet source and the mod list."); }
+        if (m.id == MsgId.mods-none) { return @tr("No mods yet. Set up refreshes the Riels Server source and the mod list."); }
         if (m.id == MsgId.mods-unavailable) { return @tr("Client mods unavailable: {}", m.a); }
         if (m.id == MsgId.mods-hint) { return @tr("Restart the server and the game after changes."); }
         if (m.id == MsgId.mods-applying) { return @tr("Applying client mods…"); }
@@ -341,7 +341,7 @@ export global Tx {
     }
 
     pure public function dialog-title(d: DialogId) -> string {
-        if (d == DialogId.confirm-setup) { return @tr("Set up AscNet?"); }
+        if (d == DialogId.confirm-setup) { return @tr("Set up Riels Server?"); }
         if (d == DialogId.confirm-crossover) { return @tr("Install CrossOver?"); }
         if (d == DialogId.confirm-adopt || d == DialogId.confirm-adopt-steam) { return @tr("Use this install?"); }
         if (d == DialogId.crossover-failed) { return @tr("CrossOver didn't install"); }
@@ -384,7 +384,7 @@ export global Tx {
                 : @tr("Set up runs source code from the configured repository and installs any missing Git, .NET, MongoDB, Rust and C++ build tools.");
         }
         if (d == DialogId.confirm-verify) { return @tr("Every file in this folder is checked against Kuro's official files, and files that differ are downloaded again."); }
-        if (d == DialogId.confirm-close) { return @tr("Closing the launcher stops the local AscNet server and MongoDB that it started."); }
+        if (d == DialogId.confirm-close) { return @tr("Closing the launcher stops the local Riels Server and MongoDB that it started."); }
         if (d == DialogId.game-running) { return @tr("Punishing: Gray Raven is running, and its files can't change while it does."); }
         if (d == DialogId.game-still-running) { return @tr("The local server has to stay up while the game is running."); }
         if (d == DialogId.game-check) { return @tr("The launcher couldn't tell whether the game is running."); }
@@ -400,7 +400,7 @@ export global Tx {
         if (d == DialogId.needs-setup) { return @tr("The local server or the patch isn't ready yet."); }
         if (d == DialogId.server-unavailable) { return @tr("The local server says it is offline or under maintenance."); }
         if (d == DialogId.launcher-outdated) { return @tr("This local server needs a newer launcher."); }
-        if (d == DialogId.patch-outdated) { return @tr("This local server needs a newer AscNet patch."); }
+        if (d == DialogId.patch-outdated) { return @tr("This local server needs a newer Riels Server patch."); }
         if (d == DialogId.client-unsupported) { return @tr("The local server doesn't support this version of the game."); }
         if (d == DialogId.server-incompatible) { return @tr("The local server answered in a way this launcher doesn't understand."); }
         if (d == DialogId.files-failed) { return @tr("The game files couldn't be downloaded or checked."); }
@@ -413,7 +413,7 @@ export global Tx {
         if (d == DialogId.confirm-adopt-steam) { return @tr("Steam owns this install: a Steam update or file check can replace patched files (for example KRSDK.dll). Press Set up again afterwards to re-apply them."); }
         if (d == DialogId.crossover-failed) { return @tr("Check your internet connection and try again, or install CrossOver yourself from codeweavers.com."); }
         if (d == DialogId.bottle-failed) { return @tr("Try again. If it keeps happening, send the log files."); }
-        if (d == DialogId.confirm-verify) { return @tr("Files patched by AscNet are handled by the launcher's own patch state."); }
+        if (d == DialogId.confirm-verify) { return @tr("Files patched by Riels Server are handled by the launcher's own patch state."); }
         if (d == DialogId.confirm-cancel) { return @tr("To keep it and continue later, press Pause instead."); }
         if (d == DialogId.cancel-failed) { return @tr("Close anything that is using the game folder, then try again, or press Resume."); }
         if (d == DialogId.confirm-close) { return @tr("Stop them and close the launcher, or keep it open."); }
@@ -455,7 +455,7 @@ export global Tx {
     }
     pure public function mod-name(id: string, fallback: string) -> string {
         if (id == "arena-forge") { return @tr("Arena Forge"); }
-        if (id == "ascnet-menu") { return @tr("AscNet Menu"); }
+        if (id == "ascnet-menu") { return @tr("Riels Menu"); }
         if (id == "babylonia-social") { return @tr("Babylonia Social"); }
         if (id == "gm-menu") { return @tr("GM Menu"); }
         if (id == "hidden-coatings") { return @tr("Hidden Coatings"); }

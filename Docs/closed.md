@@ -38,23 +38,27 @@ Rewards 1003, 1004, and 1005 pay Black Cards, Cogs, and Skill Points. Those rows
 
 ## Other packs with no drop table
 
-The same gap covers the other subtype-2 and subtype-4 packs. `Docs/items.md` lists each id. The affection gift boxes, 94033, and the Easter eggs (400031–400033, 400060–400062) are not in this list.
+Under this local fork's explicitly labelled equal-chance policy (`Resources/table/share/item/LocalPackDropPolicy.tsv`, not recovered retail DropGroup weights), eight packs whose descriptions name their reward category are **open**:
 
-- 60003 Christmas Decor Blueprint Set. Reward 1006 is absent.
-- 90101 and 90110 Equipment Overclock Black Box (S) and (M). Reward 9011 is absent. This is separate from 60001 and 60002, which open under the uniform overclock policy in `EquipmentOverclockDropPolicy.tsv`.
-- 90104 Minor HQ Black Box, 90107 HQ Black Box (M), 90108 Memory EXP Set (S). Rewards 9014, 9017, and 9018 are absent.
-- 91000 2–4★ Memory Box. Reward 9100's only good is Serum Bundle β (L) (90033), not a memory pool.
-- 91006 6★ Memory Box, 92000 2–4★ Weapon Box, 93000 5★ Weapon Box. Rewards 9106, 9200, and 9300 are absent.
+- 60003 Christmas Decor Blueprint Set (random Christmas blueprint: `2086`, `2093`, `2097`, `2101`).
+- 90101 and 90110 Equipment Overclock Black Box (S) and (M) (quality-3 / quality-4 overclock materials from `EquipBreakThrough`).
+- 90108 Memory EXP Set (S) (`Memory Enhancer I–IV`: `31201–31204`).
+- 91000 2–4★ Memory Box, 91006 6★ Memory Box, 92000 2–4★ Weapon Box, 93000 5★ Weapon Box (ownable `Equip.tsv` items matching type/quality; granted unstacked).
+
+Packs left closed:
+
+- 90104 Minor HQ Black Box and 90107 HQ Black Box (M) (obsolete HQ Facility items with no matching item pool).
 - 1050–1052 New Year Present Test. Subtype 4, a red-envelope share chest. The client ships `RedEnvelopeNpc` only. The Cat Grab drop tables are absent.
 
 ## Fate banners
 
-Fate groups publish pity as an inclusive 80–100 range and no threshold weights. `DrawServerRule.tsv` has `PityMin` 80 and `PityMax` 100 for groups 15, 36, and 38. A banner on those groups is not advertised, serves no draw info, and rejects a draw. See `Resources/Configs/draw-rules-source.md`.
+Fate groups publish pity as an inclusive 80–100 range and no threshold weights. `DrawServerRule.tsv` has `PityMin` 80 and `PityMax` 100 for groups 13, 15, 18, 24, 36, and 38. In this local fork (explicitly labelled local policy, not recovered retail parity), variable-pity Fate pools are **open** using a uniform integer pity limit sampled per round in `[80, 100]` (combined rare rate ~2.02% vs. 1.90% displayed). See `Resources/Configs/draw-rules-source.md`.
 
-That covers the Fate banners requested for the limited frame pools:
+Enabled Fate banners:
 
-- Crucible Fate `2503` and arrival Fate `2510`, both group 15.
-- Collab Fate `5613`, group 38. Its character banner `5612` stays open. The Fate pair does not.
+- Group 13 Fate Arrival Construct rotation draws (active per `DrawPredict.tsv`, including 7.0 `2531–2539`).
+- Crucible/Themed Fate `2503`, `2510`, `2520`, Chaos Fate `2530`, and Lucia Inverse Crown Fate rerun `2540` (group 15).
+- Collab Fate `5613` (group 38).
 
 ## S-rank shard shop
 
@@ -287,8 +291,8 @@ No table says which `BossSingleChallengeFeatureGroup` rows retail rotates throug
 ## 7.0 client tables and closed surfaces
 `Scripts/import_tables_7_0.py` refreshed every runtime TSV that has a 4.9 source, added additive 7.0 columns (`Background.LinkMainUiSkin`, `AccumulatedPayReward.ExtraPayRewardIds`, and `WheelchairManual*` multi-lotto/senior/addition-reward columns), and imported `share/photomode/MainUiSkin.tsv`, `share/headportrait/EvolutionHeadPortraitLink.tsv`, `client/activitycenter/ActivityCenter.tsv`, plus the full table sets for BigWorld Mainline, Commander Progression, DlcRelink 7.0, Race / Stellar Rush, and Activity Chat (`ChatActivityChannel.tsv`).
 
-### 7.0 Fate banners (closed)
-Per `AGENTS.md`, Fate draws remain unavailable because their pity threshold weights are unpublished: Chaos Fate `2530` and 7th Anniversary Rerun Fate `2531–2540` stay absent from `DrawServerCatalog` and closed.
+### 7.0 Fate banners (open under local policy)
+Chaos Fate `2530` and Lucia Inverse Crown Fate rerun `2540` (Group 15), plus 7th Anniversary Fate selectable `6125` (Group 18, `DrawActivityTargetShow` row 5), are added to `DrawServerCatalog.tsv` under the local uniform 80–100 pity policy (not recovered retail parity). 7th Anniversary Rerun Fate `2531–2539` are served through the Group 13 `DrawPredict.tsv` rotation matcher.
 
 ### 7.0 retail schema changes deferred pending runtime updates
 - `share/bigworld/common/helpcourse/BigWorldHelpCourseUnlockTrigger`: `TargetId` (int) widened to `TargetParams` (list of ints; row 3 carries `[2002, 2002050]`); local TSV keeps `TargetId` until the handler consumes `TargetParams`.

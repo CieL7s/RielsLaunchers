@@ -67,33 +67,40 @@ internal partial class Program
         foreach (var (d, rate) in new[] { (fate, .015), (theme, .005), (weapon, .05), (member, .005), (cub, .0582), (Template(16), .05) })
             AssertEqual(true, Math.Abs((double)Call("RareProbability", d)! - rate) < 1e-10, $"client probability group {d.GroupId}");
 
-        // No authoritative Fate threshold weights exist: every path that would need
-        // the missing law fails closed instead of running a substitute distribution.
-        AssertEqual(true, ThrowsInvalidData(() => Call("GetPityRound", new Player(), fate, new DrawFixedRandom(0))),
-            "Fate pity round fails closed without authoritative threshold law");
-        AssertEqual(true, ThrowsInvalidData(() => Roll(new Player(), fate, new DrawFixedRandom(0))),
-            "Fate roll fails closed without authoritative threshold law");
-        AssertEqual(true, ThrowsInvalidData(() => Call("OverallRareProbability", fate)),
-            "Fate combined rate requires the missing threshold law");
-        AssertEqual(0, ((List<RewardGoods>)Call("DrawDraw", new Player(), fate.Id, 0)!).Count,
-            "Fate live draw returns no rewards");
-        AssertEqual(true, Call("GetDrawInfoById", fate.Id, new Player()) is null,
-            "Fate draw info is not served");
-        AssertEqual(0, ((List<DrawInfo>)Call("GetDrawInfosByGroup", 15, new Player())!).Count,
-            "Fate group serves no draw infos");
-        AssertEqual(false, ((List<DrawGroupInfo>)Call("GetDrawGroupInfos", new Player())!).Any(x => x.Id == 15),
-            "Fate group is not advertised");
+        // Local fork policy (user-approved, not recovered retail parity): variable-pity
+        // Fate pools (80-100) sample a uniform integer limit per round.
+        Player fateMinPlayer = new();
+        PlayerDrawPityRound fateMinRound = (PlayerDrawPityRound)Call("GetPityRound", fateMinPlayer, fate, new DrawFixedRandom(0))!;
+        AssertEqual(80, fateMinRound.Limit, "Fate lower-bound sampled pity limit");
+        Player fateMaxPlayer = new();
+        PlayerDrawPityRound fateMaxRound = (PlayerDrawPityRound)Call("GetPityRound", fateMaxPlayer, fate, new DrawFixedRandom(0, upper: true))!;
+        AssertEqual(100, fateMaxRound.Limit, "Fate upper-bound sampled pity limit");
+        fateMinRound.Misses = fateMinRound.Limit - 1;
+        RewardGoods fateS = Roll(fateMinPlayer, fate, new DrawFixedRandom(.999, upper: true));
+        AssertEqual((int)RewardType.Character, fateS.RewardType, "Fate pity returns a character");
+        AssertEqual(3, CharacterMinQuality(fateS.TemplateId), "Fate pity returns an S");
+        AssertEqual(0, fateMinRound.Misses, "Fate S resets misses");
+        AssertEqual(100, fateMinRound.Limit, "Fate S resamples next limit from random");
+        double fateCombined = (double)Call("OverallRareProbability", fate)!;
+        AssertEqual(true, fateCombined > .019 && fateCombined < .021, $"Fate uniform 80-100 combined rate ~2.02% (got {fateCombined:P4})");
+        List<DrawInfo> activeFateDraws = (List<DrawInfo>)Call("GetDrawInfosByGroup", 15, new Player())!;
+        AssertEqual(true, activeFateDraws.Count > 0,
+            "Fate group serves active draw infos");
+        AssertEqual(true, Call("GetDrawInfoById", activeFateDraws[0].Id, new Player()) is not null,
+            "Fate draw info is served under local policy");
+        AssertEqual(true, ((List<DrawGroupInfo>)Call("GetDrawGroupInfos", new Player())!).Any(x => x.Id == 15),
+            "Fate group is advertised under local policy");
         AssertEqual(true, (double)Call("OverallRareProbability", theme)! > .005,
             "fixed-pity combined rate still derives");
 
-        // The availability gate must also fail closed when a group has no
-        // DrawServerRule row at all; a missing rule is not a lawful fixed pity.
+        // The availability gate must still fail closed when a group has no
+        // DrawServerRule row at all; a missing rule is not a lawful pity.
         int rulelessGroup = Enumerable.Range(0, int.MaxValue).First(id =>
             !TableReaderV2.Parse<DrawServerRuleTable>().Any(rule => rule.GroupId == id));
         AssertEqual(false, (bool)Call("HasAvailablePityLaw", new DrawInfo { GroupId = rulelessGroup })!,
             "draw without a server rule fails closed");
-        AssertEqual(false, (bool)Call("HasAvailablePityLaw", fate)!,
-            "variable-pity Fate draw fails closed");
+        AssertEqual(true, (bool)Call("HasAvailablePityLaw", fate)!,
+            "variable-pity Fate draw opens under local policy");
         AssertEqual(true, (bool)Call("HasAvailablePityLaw", theme)!,
             "fixed-pity draw keeps an available law");
 
@@ -245,12 +252,21 @@ internal partial class Program
             AssertEqual(60, memberResponse.ClientDrawInfo!.MaxBottomTimes, "member handler advertises recurring limit after first S");
             AssertEqual(60, memberResponse.ClientDrawInfo!.BottomTimes, "member handler resets remaining pity");
 
+            DrawInfo liveFate = ((List<DrawInfo>)Call("GetDrawInfosByGroup", 15, new Player())!).First();
+            harness.Session.player = CreateDrawCompatibilityPlayer(uid);
+            harness.Session.inventory.Items.Add(new Item { Id = liveFate.UseItemId, Count = liveFate.UseItemCount * 2 });
+            harness.Session.player.DrawState.PityRounds[15] = new PlayerDrawPityRound { Misses = 84, Limit = 85 };
             const int fatePacket = 47_194;
             InvokeRegisteredRequestHandler(nameof(DrawDrawCardRequest), harness.Session, fatePacket,
-                new DrawDrawCardRequest { DrawId = fate.Id, Count = 1 });
+                new DrawDrawCardRequest { DrawId = liveFate.Id, Count = 1 });
             DrawDrawCardResponse fateResponse = ReadResponsePayload<DrawDrawCardResponse>(harness, fatePacket,
-                nameof(DrawDrawCardResponse), "fate handler rejection");
-            AssertEqual(1, fateResponse.Code, "Fate draw request fails closed at the catalog boundary");
+                nameof(DrawDrawCardResponse), "fate handler pity draw", maxPacketsToRead: 20);
+            AssertEqual(0, fateResponse.Code, "Fate draw request succeeds under local policy");
+            RewardGoods fateGranted = fateResponse.RewardGoodsList.Single();
+            AssertEqual(3, CharacterMinQuality(fateGranted.ConvertFrom > 0 ? fateGranted.ConvertFrom : fateGranted.TemplateId),
+                "Fate handler pity grants S");
+            AssertEqual(true, fateResponse.ClientDrawInfo!.MaxBottomTimes is >= 80 and <= 100,
+                "Fate handler resamples limit inside 80-100");
         }
 
         // All currently advertised pools can produce both rare and non-rare outcomes.
@@ -276,6 +292,6 @@ internal partial class Program
                 for (int i = 0; i < 20; i++) Roll(makePlayer(), d, new DrawFixedRandom((i + .5) / 20));
             }
         }
-        Console.WriteLine("Draw rules passed; Fate pools fail closed without an authoritative threshold law.");
+        Console.WriteLine("Draw rules passed (including local uniform 80-100 Fate pity policy).");
     }
 }

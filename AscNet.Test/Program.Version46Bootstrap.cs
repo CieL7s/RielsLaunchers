@@ -576,11 +576,11 @@ internal partial class Program
         using LoopbackSessionHarness harness = new(CreateDrawCompatibilityCharacter(uid), player, CreateDrawCompatibilityInventory(uid, []), "v46-table-draw");
         InvokeRegisteredRequestHandler(nameof(DrawGetDrawGroupListRequest), harness.Session, 46_020, new DrawGetDrawGroupListRequest());
         DrawGetDrawGroupListResponse catalog = ReadResponsePayload<DrawGetDrawGroupListResponse>(harness, 46_020, nameof(DrawGetDrawGroupListResponse), "4.6 table draw catalog");
-        // No DrawPredict rotation resolves inside the 4.6 window, so the Arrival group 12 is not advertised.
-        int[] expectedGroups = [1, 2, 4, 16, 22, 11];
+        // No DrawPredict rotation resolves inside the 4.6 window, so Arrival groups 12/13 are not advertised.
+        int[] expectedGroups = [1, 2, 4, 16, 22, 11, 15];
         AssertEqual(string.Join(',', expectedGroups), string.Join(',', catalog.DrawGroupInfoList.Select(group => group.Id)), "4.6 server-pushed draw groups");
-        if (catalog.DrawGroupInfoList.Any(group => group.Id is 13 or 15 or 35 or 36))
-            throw new InvalidDataException("4.6 catalog must not advertise groups whose pity law or window is unavailable.");
+        if (catalog.DrawGroupInfoList.Any(group => group.Id is 13 or 35 or 36))
+            throw new InvalidDataException("4.6 catalog must not advertise groups whose window is unavailable.");
 
         DrawGroupInfo group11 = catalog.DrawGroupInfoList.Single(group => group.Id == 11);
         AssertEqual(1509, group11.UseDrawIdDict[0], "4.6 group 11 selected draw");
@@ -676,8 +676,9 @@ internal partial class Program
         AssertEqual(60, draw11.MaxBottomTimes, "4.6 draw 1509 pity");
 
         InvokeRegisteredRequestHandler(nameof(DrawGetDrawInfoListRequest), harness.Session, 46_022, new DrawGetDrawInfoListRequest { GroupId = 15 });
-        if (ReadResponsePayload<DrawGetDrawInfoListResponse>(harness, 46_022, nameof(DrawGetDrawInfoListResponse), "4.6 Fate group draw info").DrawInfoList.Count != 0)
-            throw new InvalidDataException("4.6 Fate group 15 draw info must stay empty without an authoritative pity law.");
+        DrawGetDrawInfoListResponse fateInfos = ReadResponsePayload<DrawGetDrawInfoListResponse>(harness, 46_022, nameof(DrawGetDrawInfoListResponse), "4.6 Fate group draw info");
+        if (fateInfos.DrawInfoList.Count == 0 || fateInfos.DrawInfoList.Any(info => info.MaxBottomTimes is < 80 or > 100))
+            throw new InvalidDataException("4.6 Fate group 15 draw info must advertise active Fate banners with 80-100 pity under local policy.");
 
         MethodInfo drawMethod = RequiredMethod(RequiredAscNetGameServerType("AscNet.GameServer.Game.DrawManager"), "DrawDraw", BindingFlags.Static | BindingFlags.Public, [typeof(AscNet.Common.Database.Player), typeof(int), typeof(int)]);
         List<RewardGoods> sampledRewards = Enumerable.Range(0, 16).SelectMany(offset => (List<RewardGoods>)drawMethod.Invoke(null, [player, 1509, offset])!).ToList();

@@ -9,11 +9,12 @@ Per-banner target rates come from DrawAimProbability.tsv, so banners in one grou
 may retain different rates. Arrival and targeted weapons calibrate after an off-target rare.
 Fate limits are published only as an inclusive 80-100 range. The client
 specifies the range, 1.5% base rate, and equality with the corresponding normal
-pool's combined rate, but does not expose the server's threshold weights, and
-no maintainer authorization covers a substitute distribution. Fate groups whose
-rule needs the missing threshold law therefore fail closed: they are not
-advertised, their draw infos are not served, and draw requests are rejected,
-pending an authoritative weight table or explicit maintainer authorization.
+pool's combined rate, but does not expose the server's threshold weights.
+In this local fork (user-approved local policy, not recovered retail parity),
+variable-pity Fate groups (13, 15, 18, 24, 36, 38) sample a uniform integer
+pity limit in [80, 100] per round, yielding an exact combined rare rate of
+~2.02% (vs. 1.90% displayed). Ruleless or invalid-range groups still fail
+closed.
 Member's initial limit is 40, then 60. Target percentages apply conditional on
 obtaining the highest rarity, not as additional independent rolls.
 

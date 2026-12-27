@@ -1222,6 +1222,11 @@ namespace AscNet.Test
                     ValidateSkipGuideCommand();
                     return;
                 }
+                if (args.Contains("--chatbot-only"))
+                {
+                    ValidateWorldChatBot();
+                    return;
+                }
                 if (args.Contains("--guild-command-only"))
                 {
                     ValidateGuildCommand();

@@ -22,6 +22,9 @@ namespace AscNet.Common
         [Option(DefaultValue = false)]
         bool SkipCommonGuides { get; set; }
 
+        [Option(DefaultValue = true)]
+        bool WorldChatBot { get; set; }
+
         [Option]
         IClient Client { get; set; }
 

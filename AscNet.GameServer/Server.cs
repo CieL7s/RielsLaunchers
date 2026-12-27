@@ -158,6 +158,7 @@ namespace AscNet.GameServer
                         () => TableReaderV2.Parse<TaskTable>());
                     listener.Start();
                     GuildDormRoomService.Start();
+                    Handlers.WorldChatBot.Start();
                     P2P.P2PBridge.StartIfEnabled();
                     Handlers.DlcFight.DlcFightManager.EnsureInitialized();
                     isListening = true;
@@ -254,6 +255,7 @@ namespace AscNet.GameServer
                 catch (Exception ex)
                 {
                     isListening = false;
+                    try { Handlers.WorldChatBot.Stop(); } catch { }
                     try { GuildDormRoomService.Stop(); } catch { }
                     try { listener.Stop(); } catch { }
                     if (isStopping) break;
@@ -270,6 +272,7 @@ namespace AscNet.GameServer
             isListening = false;
             try { Interlocked.Exchange(ref warmupCts, null)?.Cancel(); } catch (ObjectDisposedException) { }
             P2P.P2PBridge.Stop();
+            Handlers.WorldChatBot.Stop();
             GuildDormRoomService.Stop();
             try
             {

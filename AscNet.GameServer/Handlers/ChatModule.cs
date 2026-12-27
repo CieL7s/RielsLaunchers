@@ -441,6 +441,58 @@ namespace AscNet.GameServer.Handlers
                 P2P.P2PBridge.PublishWorldChat(senderSession, channelId, message);
         }
 
+        internal static List<int> GetActiveWorldChannels()
+        {
+            HashSet<int> channels = [];
+            foreach (Session session in Server.Instance.Sessions.Values)
+            {
+                if (session.player is not { } player)
+                    continue;
+                channels.Add(SelectedWorldChannels.GetValueOrDefault(player.PlayerData.Id, DefaultWorldChannelId));
+            }
+            return channels.ToList();
+        }
+
+        internal static int GetSelectedWorldChannel(long playerId) =>
+            SelectedWorldChannels.GetValueOrDefault(playerId, DefaultWorldChannelId);
+
+        internal static void PublishBotWorldChat(int channelId, NotifyChatMessage message)
+        {
+            if (channelId < MinWorldChannelId
+                || channelId > MaxWorldChannelId
+                || IsSlashCommandMessage(message.MsgType, message.Content))
+                return;
+
+            string key = $"bot:{message.SenderId}:{message.CreateTime}:{Guid.NewGuid():N}";
+            List<Session> recipients = [];
+            lock (WorldHistoryLock)
+            {
+                bool stored = UpsertWorldHistoryLocked(channelId, key, false, 0, message);
+                foreach (Session session in Server.Instance.Sessions.Values)
+                {
+                    if (session.player is not { } player)
+                        continue;
+                    long playerId = player.PlayerData.Id;
+                    if (SelectedWorldChannels.GetValueOrDefault(playerId, DefaultWorldChannelId) != channelId)
+                        continue;
+                    if (stored)
+                    {
+                        if (!DeliveredWorldHistoryKeys.TryGetValue(playerId, out HashSet<string>? delivered))
+                        {
+                            delivered = new HashSet<string>(StringComparer.Ordinal);
+                            DeliveredWorldHistoryKeys[playerId] = delivered;
+                        }
+                        if (!delivered.Add(key))
+                            continue;
+                    }
+                    recipients.Add(session);
+                }
+            }
+
+            foreach (Session recipient in recipients)
+                recipient.SendPush(message);
+        }
+
         internal static List<ChatData> BuildLoginWorldChatHistory(Session session)
         {
             if (session.player is not { } player)

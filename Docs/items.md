@@ -85,8 +85,8 @@ Guild contribution (38), Command Bureau EXP (40), Beacon Amplifier Points (46), 
 | 96003 | Autonomous Miner | Autonomous Miner | 999,999,999 | Norman Revival Plan daily mining; grows by `MinerGrowRate` each settled day and stops at this cap. |
 | 96006 | Gift for Instructor - Memory | Gift for Instructor - Memory | 99 | Mentor System instructor gift. Granted to Instructors upon reaching 100 daily Mission Activity (3/day), spent via `MentorGiveEquipRequest` to gift students on completed weekly guide missions (grants reward `40802`), and cleared every Monday weekly reset. |
 | 96207 | Expedition Loot X | Expedition Loot X | 999,999 | Guild Expedition Shop X |
-| 97007 | Special "Honey Cake" | Special "Honey Cake" | 999,999 | The Meandering Three — Wanderer Record token; referenced shops 4008/4009 have no catalog and stay closed |
-| 97008 | Movie Film: Cerberus | Movie Film: Cerberus | 999,999 | The Meandering Three — Wild Waste token; referenced shops 4008/4009 have no catalog and stay closed |
+| 97007 | Special "Honey Cake" | Special "Honey Cake" | 999,999 | The Meandering Three — Wanderer Record token; spent in local-policy shop `4008` (see `Docs/closed.md`) |
+| 97008 | Movie Film: Cerberus | Movie Film: Cerberus | 999,999 | The Meandering Three — Wild Waste token; spent in local-policy shop `4009` (see `Docs/closed.md`) |
 | 97074 | Service Certificate | Service Certificate | 999 | Service Shop 1460 |
 | 97084 | Sealed Writs | Sealed Writs | 999,999 | Shrouded Requiem story rooms |
 | 97086 | Retro Module | Retro Module | 999,999 | Retro Prize Counter 1468 |

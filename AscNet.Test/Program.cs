@@ -1217,6 +1217,11 @@ namespace AscNet.Test
                     ValidateUnlockAllCommand();
                     return;
                 }
+                if (args.Contains("--skipguide-command-only"))
+                {
+                    ValidateSkipGuideCommand();
+                    return;
+                }
                 if (args.Contains("--guild-command-only"))
                 {
                     ValidateGuildCommand();

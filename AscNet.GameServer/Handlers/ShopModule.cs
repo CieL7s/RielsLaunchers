@@ -142,6 +142,48 @@ namespace AscNet.GameServer.Handlers
                 .ToDictionary(group => group.Key, group => group.Min(row => row.Quality)));
 
         private static readonly Lazy<Dictionary<uint, ClientShop>> ShardPolicyShops = new(BuildShardPolicyShops);
+        private static readonly Lazy<Dictionary<uint, ClientShop>> CerberusPolicyShops = new(BuildCerberusPolicyShops);
+
+        // Local AscNet policy (no retail capture for shops 4008/4009): exposes the WheelchairManualGuideActivity
+        // 10007 target rewards (50005, 102, 6003204) and Cogs for event tokens 97007 and 97008.
+        private static Dictionary<uint, ClientShop> BuildCerberusPolicyShops()
+        {
+            ClientShopGoods Good(uint id, uint priority, int rewardType, uint templateId, int count, int currencyId, uint price, int limit) => new()
+            {
+                Id = id,
+                Priority = priority,
+                RewardGoods = new ClientShopRewardGoods { RewardType = rewardType, TemplateId = templateId, Count = count },
+                ConsumeList = [new ClientShopConsume { Id = currencyId, Count = price }],
+                BuyTimesLimit = limit
+            };
+
+            return new Dictionary<uint, ClientShop>
+            {
+                [4008] = new ClientShop
+                {
+                    Id = 4008,
+                    Name = "Lightning and Thunder",
+                    ShowIds = [97007],
+                    GoodsList =
+                    [
+                        Good(40080001, 3, (int)RewardType.Fashion, 6003204, 1, 97007, 60, 1),
+                        Good(40080002, 2, (int)RewardType.Item, 50005, 50, 97007, 10, 15),
+                        Good(40080003, 1, (int)RewardType.Item, 102, 100, 97007, 8, 20),
+                    ]
+                },
+                [4009] = new ClientShop
+                {
+                    Id = 4009,
+                    Name = "The Meandering Three",
+                    ShowIds = [97008],
+                    GoodsList =
+                    [
+                        Good(40090001, 2, (int)RewardType.Fashion, 6003204, 1, 97008, 60, 1),
+                        Good(40090002, 1, (int)RewardType.Item, 1, 10000, 97008, 10, 0),
+                    ]
+                }
+            };
+        }
 
         // AscNet policy (no retail capture for shops 602/603): mirror shop 601's 3:1 exchange ratio
         // (SellForCount 5 -> 15 material per shard, 350 cap; 2 material per 6★ Memory Shard, unlimited)
@@ -201,7 +243,9 @@ namespace AscNet.GameServer.Handlers
         private static ClientShop? ShopCatalog(uint shopId) => IsTheatre6Shop(shopId)
             ? Theatre6Shops.Value[shopId].Catalog
             : shopId == 9998 ? GuildProcurementShop.Value
-            : RetailShopSnapshot.Value.GetValueOrDefault(shopId) ?? ShardPolicyShops.Value.GetValueOrDefault(shopId);
+            : RetailShopSnapshot.Value.GetValueOrDefault(shopId)
+                ?? ShardPolicyShops.Value.GetValueOrDefault(shopId)
+                ?? CerberusPolicyShops.Value.GetValueOrDefault(shopId);
 
         private static readonly Lazy<HashSet<uint>> Theatre5ShopIds = new(() =>
             TableReaderV2.Parse<Theatre5TaskShopTable>()

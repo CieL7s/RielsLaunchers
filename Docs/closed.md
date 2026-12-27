@@ -77,9 +77,12 @@ Operation Guardians is Maintainer Action (functional id 1302, `OnOpenMaintainerA
 
 ## Lightning and Thunder / The Meandering Three shops
 
-Cerberus activity rows and Thunderbolt Manual guide activity `10007` reference shops `4008` and `4009`, but neither catalog exists in `Resources/Configs/client_shops.json`. The mode's story and challenge tables do not supply shop goods, prices or purchase limits. These two shops therefore stay closed; no catalog is inferred from the guide's reward totals or unrelated `Reward.tsv` rows.
+Cerberus activity rows and Thunderbolt Manual guide activity `10007` reference shops `4008` and `4009`. Neither catalog exists in retail captures or `Resources/Configs/client_shops.json`. In this local fork (explicitly labelled local AscNet policy in `ShopModule.BuildCerberusPolicyShops`, not recovered retail catalogs), both shops are **open**:
 
-Special "Honey Cake" (`97007`) and Movie Film: Cerberus (`97008`) remain inventory tokens, not automatically converted rewards. Guide `10007` lists Event Construct R&D Tickets (`50005`, target `750`), Trade Vouchers (`102`, target `2000`) and Punk Dynamo (`6003204`, target `1`), with event cause `180001`. Those are authored guide targets, not a free grant or a replacement shop catalog. Missing shops can prevent those exchange-derived guide targets from being earned.
+- Shop `4008` (*Lightning and Thunder*, spending `97007` Special "Honey Cake"): exposes guide `10007`'s three target rewards — `6003204` Punk Dynamo coating (1, 60 tokens), `50005` Event Construct R&D Ticket (×50, limit 15 = 750 total, 10 tokens each), and `102` Trade Voucher (×100, limit 20 = 2000 total, 8 tokens each).
+- Shop `4009` (*The Meandering Three*, spending `97008` Movie Film: Cerberus): exposes `6003204` Punk Dynamo coating (1, 60 tokens) and `1` Cogs (×10,000, unlimited, 10 tokens each).
+
+Replace these local catalogs if retail EN `GetShopInfoResponse` captures for shops `4008`/`4009` become available.
 
 ## War Zone monster levels
 

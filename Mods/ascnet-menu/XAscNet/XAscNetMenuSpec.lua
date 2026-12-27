@@ -73,6 +73,14 @@ return require("XCommon/Json").decode([==[
        ]
       },
       {
+       "id": "cogs1m",
+       "line": [
+        "add",
+        "1",
+        "1000000"
+       ]
+      },
+      {
        "id": "clear",
        "line": [
         "clear",
@@ -150,6 +158,18 @@ return require("XCommon/Json").decode([==[
          ],
          "optional": true
         }
+       ]
+      },
+      {
+       "id": "grant10k",
+       "line": [
+        "10000"
+       ]
+      },
+      {
+       "id": "grant50k",
+       "line": [
+        "50000"
        ]
       }
      ]
@@ -1114,6 +1134,36 @@ return require("XCommon/Json").decode([==[
        ]
       }
      ]
+    },
+    {
+     "cmd": "skipguide",
+     "actions": [
+      {
+       "id": "mode",
+       "line": [
+        "{mode}"
+       ],
+       "fields": [
+        {
+         "id": "mode",
+         "arg": "Mode",
+         "kind": "choice",
+         "label": "f.guideMode",
+         "sample": "warzone",
+         "regex": "^(warzone|ppc|theatre|stronghold|dorm|guild|all)$",
+         "choices": [
+          "warzone",
+          "ppc",
+          "theatre",
+          "stronghold",
+          "dorm",
+          "guild",
+          "all"
+         ]
+        }
+       ]
+      }
+     ]
     }
     ,
     {
@@ -1693,6 +1743,13 @@ return require("XCommon/Json").decode([==[
   "c.help.help": {"en": "Ask the server for its command list, or details of one command.", "zh-TW": "向伺服器查詢指令列表,或單一指令的詳細說明。", "ko": "서버에 명령어 목록 또는 특정 명령어의 설명을 요청합니다.", "ja": "サーバーにコマンド一覧、または個別コマンドの詳細を問い合わせます。", "zh-CN": "向服务器查询指令列表,或单个指令的详细说明。"},
   "a.item.add": {"en": "Add item", "zh-TW": "新增道具", "ko": "아이템 추가", "ja": "アイテムを追加", "zh-CN": "添加道具"},
   "a.item.addall": {"en": "Add every item", "zh-TW": "新增所有道具", "ko": "모든 아이템 추가", "ja": "全アイテムを追加", "zh-CN": "添加所有道具"},
+  "a.item.cogs1m": {"en": "Add 1,000,000 Cogs", "zh-TW": "新增 1,000,000 螺母", "ko": "코그 1,000,000 추가", "ja": "ナット 1,000,000 追加", "zh-CN": "添加 1,000,000 螺母"},
+  "a.bc.grant10k": {"en": "+10,000 Black Cards", "zh-TW": "+10,000 黑卡", "ko": "블랙카드 +10,000", "ja": "ブラックカード +10,000", "zh-CN": "+10,000 黑卡"},
+  "a.bc.grant50k": {"en": "+50,000 Black Cards", "zh-TW": "+50,000 黑卡", "ko": "블랙카드 +50,000", "ja": "ブラックカード +50,000", "zh-CN": "+50,000 黑卡"},
+  "c.skipguide": {"en": "Skip mode tutorials", "zh-TW": "略過模式教學", "ko": "모드 튜토리얼 건너뛰기", "ja": "モードチュートリアルをスキップ", "zh-CN": "跳过模式教学"},
+  "c.skipguide.help": {"en": "Skip UI tutorials for one mode (warzone, ppc, theatre, stronghold, dorm, guild, or all). Story, combat, novice and reward guides stay untouched.", "zh-TW": "略過單一模式的介面教學。劇情、戰鬥、新手與獎勵教學不受影響。", "ko": "특정 모드의 UI 튜토리얼을 건너뜁니다. 스토리, 전투, 초보자 및 보상 안내는 유지됩니다.", "ja": "指定モードのUIチュートリアルをスキップします。ストーリー・戦闘・初心者・報酬案内は維持されます。", "zh-CN": "跳过单个模式的界面教学。剧情、战斗、新手与奖励教学不受影响。"},
+  "a.skipguide.mode": {"en": "Skip mode UI tutorials", "zh-TW": "略過模式介面教學", "ko": "모드 UI 튜토리얼 건너뛰기", "ja": "モードUIチュートリアルをスキップ", "zh-CN": "跳过模式界面教学"},
+  "f.guideMode": {"en": "Mode", "zh-TW": "模式", "ko": "모드", "ja": "モード", "zh-CN": "模式"},
   "a.item.clear": {"en": "Clear item", "zh-TW": "清除道具", "ko": "아이템 삭제", "ja": "アイテムを削除", "zh-CN": "清除道具"},
   "a.item.clearall": {"en": "Clear all items", "zh-TW": "清除所有道具", "ko": "모든 아이템 삭제", "ja": "全アイテムを削除", "zh-CN": "清除所有道具"},
   "a.item.reset": {"en": "Reset item", "zh-TW": "重置道具", "ko": "아이템 초기화", "ja": "アイテムを初期化", "zh-CN": "重置道具"},

@@ -366,6 +366,54 @@ namespace AscNet.GameServer.Handlers
             return added;
         }
 
+        // Local AscNet policy: selective mode-tutorial skip (never touches GuideType 2, reward-bearing
+        // guides, BigWorldGuideGroup, or main story/combat tutorials).
+        internal static List<int> SkipModeGuides(Player player, string mode)
+        {
+            player.PlayerData.GuideData ??= new();
+            HashSet<long> completedGuides = new(player.PlayerData.GuideData);
+            string key = mode.ToLowerInvariant();
+            bool MatchMode(GuideGroupTable guide, string target)
+            {
+                string ui = guide.ActiveUi ?? string.Empty;
+                string desc = guide.Desc ?? string.Empty;
+                return target switch
+                {
+                    "warzone" => ui.Contains("UiArena", StringComparison.Ordinal)
+                        || (ui == "UiMain" && desc.Contains("war zone", StringComparison.OrdinalIgnoreCase)),
+                    "ppc" => ui.Contains("UiFubenBossSingle", StringComparison.Ordinal)
+                        || (ui == "UiMain" && desc.Contains("pain cage", StringComparison.OrdinalIgnoreCase)),
+                    "theatre" => ui.Contains("UiTheatre", StringComparison.Ordinal)
+                        || ui.Contains("UiBiancaTheatre", StringComparison.Ordinal),
+                    "stronghold" => ui.Contains("UiStronghold", StringComparison.Ordinal)
+                        || (ui == "UiMain" && desc.Contains("stronghold", StringComparison.OrdinalIgnoreCase)),
+                    "dorm" => ui.Contains("UiDorm", StringComparison.Ordinal)
+                        || (ui == "UiMain" && desc.Contains("dormitory", StringComparison.OrdinalIgnoreCase)),
+                    "guild" => ui.Contains("UiGuild", StringComparison.Ordinal)
+                        || (ui == "UiMain" && desc.Contains("guild", StringComparison.OrdinalIgnoreCase)),
+                    _ => false,
+                };
+            }
+
+            string[] targets = key == "all"
+                ? ["warzone", "ppc", "theatre", "stronghold", "dorm", "guild"]
+                : [key];
+            List<int> added = [];
+            foreach (GuideGroupTable guide in GuideGroups.Value.Values)
+            {
+                if (guide.GuideType != 1 || guide.Ignore != 0 || guide.RewardId != 0)
+                    continue;
+                if (!targets.Any(target => MatchMode(guide, target)))
+                    continue;
+                if (completedGuides.Add(guide.Id))
+                {
+                    player.PlayerData.GuideData.Add(guide.Id);
+                    added.Add(guide.Id);
+                }
+            }
+            return added;
+        }
+
         private static bool IsValidGuide(int guideGroupId)
             => GuideGroups.Value.TryGetValue(guideGroupId, out GuideGroupTable? guide)
                 && GuideCompletions.Value.ContainsKey(guide.CompleteId)

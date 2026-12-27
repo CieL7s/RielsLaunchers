@@ -12,10 +12,12 @@ internal static partial class Program
     {
         Dictionary<string, PurchaseIconAssetPathTable> icons = TableReaderV2.Parse<PurchaseIconAssetPathTable>()
             .ToDictionary(row => row.Icon);
-        // Table rows whose artwork is absent from the effective 4.9 EN bundle registry (Scripts/pgr_bundles.py
-        // asset_bundles(); IconLibaoFiveDay only survives in a stale resource-scope bundle copy the client does not use).
+        // Table rows whose artwork is absent from the effective 7.0.0 EN bundle registry (checked against
+        // matrixmanifest; IconLibaoFiveDay only survives in a stale resource-scope bundle copy).
         string[] absentFromRegistry = ["IconPayMonth001", "IconPayMonth002", "IconLibaoFiveDay",
-            .. Enumerable.Range(1, 14).Select(n => $"IconEv58Pay{n:000}")];
+            "IconEvPayX1", "IconConsumeMonth",
+            .. Enumerable.Range(1, 14).Select(n => $"IconEv58Pay{n:000}"),
+            .. Enumerable.Range(1, 14).Select(n => $"IconEv62Pay{n:000}")];
         JObject root = JObject.Parse(File.ReadAllText(JsonSnapshot.ResolvePath("Configs/client_purchases.json")));
         List<string> bad = [];
         foreach (JToken entry in (JArray)root["Purchases"]!)
@@ -27,15 +29,15 @@ internal static partial class Program
             else if (!icons.TryGetValue(icon, out PurchaseIconAssetPathTable? row))
                 bad.Add($"{entry["Id"]}:{icon} (not in PurchaseIconAssetPath)");
             else if (absentFromRegistry.Contains(Path.GetFileNameWithoutExtension(row.AssetPath), StringComparer.OrdinalIgnoreCase))
-                bad.Add($"{entry["Id"]}:{icon} -> {row.AssetPath} (not in the 4.9 bundle registry)");
+                bad.Add($"{entry["Id"]}:{icon} -> {row.AssetPath} (not in the 7.0.0 bundle registry)");
         }
         for (int i = 0; i < 14; i++)
         {
             int id = 2059 + i;
-            string expectedIcon = $"UIv409_{i + 1}";
+            string expectedIcon = $"UIv700_{i + 1}";
             string? actualIcon = ((JArray)root["Purchases"]!).Single(entry => entry.Value<int>("Id") == id).Value<string>("Icon");
-            AssertEqual(expectedIcon, actualIcon, $"4.9.0 Limited Supply Pack {id} uses {expectedIcon}");
+            AssertEqual(expectedIcon, actualIcon, $"7.0.0 Limited Supply Pack {id} uses {expectedIcon}");
         }
-        AssertEqual(0, bad.Count, "every purchase Icon resolves in the 4.9 client table and registry: " + string.Join("; ", bad));
+        AssertEqual(0, bad.Count, "every purchase Icon resolves in the 7.0.0 client table and registry: " + string.Join("; ", bad));
     }
 }

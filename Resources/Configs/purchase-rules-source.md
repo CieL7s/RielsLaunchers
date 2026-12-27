@@ -80,9 +80,15 @@ and `PurchaseIconAssetPath.tsv`, with reward item IDs verified against
   uses `Card` (`IconLibaoMonthcard.png`); Weapon R&D Monthly Pass
   (`90292`/`202`) uses `UioCDMouth2` (`IconConsumeMonth.png`).
 
-`Scripts/patch_local_store.py --catalog` is not needed for these ids. Server
+`Scripts/patch_local_store.py --catalog` is not needed for these ids. On the
+local EN 7.0.0 fork, `UiPurchaseV409/IconEv62Pay001`–`014`, `IconEvPayX1`, and
+`IconConsumeMonth` are absent from the 7.0.0 `matrixmanifest`, so
+`client_purchases.json` remaps `2059`–`2072` from `UIv409_1`–`UIv409_14` to
+`UIv700_1`–`UIv700_14` (`UiPurchaseV700/IconEv63Pay001`–`014`, same slot
+order), `1968` from `UIv400_26` to `UIv400_25` (`IconEvPayX2`), and
+`90292`/`202` from `UioCDMouth2` to `UIMonthly4` (`IconPayMonth004`). Server
 check `--store-purchases-only` fails if any catalog `Icon` is missing from
-`PurchaseIconAssetPath.tsv`, names artwork absent from the 4.9 registry, or
+`PurchaseIconAssetPath.tsv`, names artwork absent from the 7.0.0 registry, or
 uses a `Pay6` placeholder.
 
 Server checks: `dotnet run --project AscNet.Test -- --store-purchases-only`.

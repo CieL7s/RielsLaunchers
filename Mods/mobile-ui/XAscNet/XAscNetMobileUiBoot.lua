@@ -1,6 +1,6 @@
 -- Mobile UI boot: required by core's XAscNetModList when "mobile-ui" is enabled in the launcher.
--- Forces Lua XDataCenter.UiPcManager.IsPc()/GetUiPcMode() AND (via reflection, if writable) the underlying
--- C# CS.XUiPc.XUiPcManager mode to Default for touch/stream play (Apollo + Artemis), keeping PC window/ESC intact.
+-- Forces Lua XDataCenter.UiPcManager.IsPc()/GetUiPcMode(), tries to patch C# CS.XUiPc.XUiPcManager, and turns off
+-- CS.XInputManager keyboard/gamepad auto-switch so taps via Apollo + Artemis stay in touch mode. Never throws.
 local XAscNetSubMenu = require("XAscNet/XAscNetSubMenu")
 local MobileUi = {}
 local state = rawget(_G, "XAscNetMobileUiState")
@@ -10,10 +10,12 @@ if not state then
 end
 state.enabled = true
 
-local function logDebug(msg)
-    local xlog = rawget(_G, "XLog")
-    if xlog and xlog.Debug then
-        pcall(xlog.Debug, "[MobileUi] " .. tostring(msg))
+local function logWarn(msg)
+    local line = "[MobileUi] " .. tostring(msg)
+    if CS and CS.XLog and CS.XLog.Warning then
+        pcall(CS.XLog.Warning, line)
+    elseif rawget(_G, "XLog") and XLog.Warning then
+        pcall(XLog.Warning, line)
     end
 end
 
@@ -26,16 +28,21 @@ local function patchCsUiPcManager()
     local ok, err = pcall(function()
         local cls = CS and CS.XUiPc and CS.XUiPc.XUiPcManager
         local modeEnum = CS and CS.XUiPc and CS.XUiPc.XUiPcMode
-        if not cls or not modeEnum then return end
+        if not cls or not modeEnum then
+            logWarn("CS.XUiPc.XUiPcManager or XUiPcMode unavailable")
+            return
+        end
         local t = typeof(cls)
-        if not t then return end
+        if not t then
+            logWarn("typeof(CS.XUiPc.XUiPcManager) returned nil")
+            return
+        end
         -- BindingFlags: Public (16) | NonPublic (32) | Static (8) = 56
         local flags = 56
         local fields = t:GetFields(flags)
         local props = t:GetProperties(flags)
         local methods = t:GetMethods(flags)
         local targetMode = modeEnum.Default
-
         local info = {}
         local changed = {}
 
@@ -48,13 +55,15 @@ local function patchCsUiPcManager()
                 info[#info + 1] = "F:" .. fname .. ":" .. ftName
                 if not f.IsInitOnly and not f.IsLiteral then
                     if ft == typeof(modeEnum) then
-                        local okSet = pcall(function() f:SetValue(nil, targetMode) end)
-                        if okSet then changed[#changed + 1] = "F:" .. fname .. "=Default" end
+                        if pcall(function() f:SetValue(nil, targetMode) end) then
+                            changed[#changed + 1] = "F:" .. fname .. "=Default"
+                        end
                     elseif ftName == "Boolean" then
                         local low = fname:lower()
                         if (low:find("ispc") or low:find("pcmode")) and not low:find("server") then
-                            local okSet = pcall(function() f:SetValue(nil, false) end)
-                            if okSet then changed[#changed + 1] = "F:" .. fname .. "=false" end
+                            if pcall(function() f:SetValue(nil, false) end) then
+                                changed[#changed + 1] = "F:" .. fname .. "=false"
+                            end
                         end
                     end
                 end
@@ -70,13 +79,15 @@ local function patchCsUiPcManager()
                 info[#info + 1] = "P:" .. pname .. ":" .. ptName .. (p.CanWrite and "(rw)" or "(ro)")
                 if p.CanWrite then
                     if pt == typeof(modeEnum) then
-                        pcall(function() p:SetValue(nil, targetMode, nil) end)
-                        changed[#changed + 1] = "P:" .. pname .. "=Default"
+                        if pcall(function() p:SetValue(nil, targetMode, nil) end) then
+                            changed[#changed + 1] = "P:" .. pname .. "=Default"
+                        end
                     elseif ptName == "Boolean" then
                         local low = pname:lower()
                         if (low:find("ispc") or low:find("pcmode")) and not low:find("server") then
-                            pcall(function() p:SetValue(nil, false, nil) end)
-                            changed[#changed + 1] = "P:" .. pname .. "=false"
+                            if pcall(function() p:SetValue(nil, false, nil) end) then
+                                changed[#changed + 1] = "P:" .. pname .. "=false"
+                            end
                         end
                     end
                 end
@@ -96,24 +107,59 @@ local function patchCsUiPcManager()
                     local low = mname:lower()
                     local ptype = ps[0].ParameterType
                     if ptype == typeof(modeEnum) and (low:find("set") or low:find("change")) and low:find("mode") then
-                        pcall(function() m:Invoke(nil, {targetMode}) end)
-                        changed[#changed + 1] = "M:" .. mname .. "(Default)"
+                        if pcall(function() m:Invoke(nil, {targetMode}) end) then
+                            changed[#changed + 1] = "M:" .. mname .. "(Default)"
+                        end
                     end
                 end
             end
         end
 
         if not state.csLogged then
-            state.csLogged = true
-            logDebug("XUiPcManager members: " .. table.concat(info, ", "))
-            logDebug("XUiPcManager changed: " .. table.concat(changed, ", "))
+            logWarn("XUiPcManager members: " .. table.concat(info, ", "))
+            logWarn("XUiPcManager changed: " .. table.concat(changed, ", "))
             pcall(function()
-                logDebug("After patch: IsPcMode=" .. tostring(cls.IsPcMode()) .. " GetUiPcMode=" .. tostring(cls.GetUiPcMode()))
+                logWarn("After patch: IsPcMode=" .. tostring(cls.IsPcMode()) .. " GetUiPcMode=" .. tostring(cls.GetUiPcMode()))
             end)
         end
     end)
     if not ok then
-        logDebug("patchCsUiPcManager failed: " .. tostring(err))
+        logWarn("patchCsUiPcManager failed: " .. tostring(err))
+    end
+end
+
+local function disablePcInputAutoSwitch()
+    local ok, err = pcall(function()
+        local im = CS and CS.XInputManager
+        if not im then
+            if not state.csLogged then logWarn("CS.XInputManager unavailable") end
+            return
+        end
+        local changed = {}
+        if im.SetEnableInputKeyboard then
+            if pcall(im.SetEnableInputKeyboard, false) then
+                changed[#changed + 1] = "SetEnableInputKeyboard(false)"
+            end
+        end
+        if im.SetEnableInputJoystick then
+            if pcall(im.SetEnableInputJoystick, false) then
+                changed[#changed + 1] = "SetEnableInputJoystick(false)"
+            end
+        end
+        if im.SetJoystickActive then
+            if pcall(im.SetJoystickActive, false) then
+                changed[#changed + 1] = "SetJoystickActive(false)"
+            end
+        end
+        if not state.csLogged then
+            local kb, joy = "?", "?"
+            pcall(function() kb = tostring(im.EnableInputKeyboard) end)
+            pcall(function() joy = tostring(im.EnableInputJoystick) end)
+            logWarn("XInputManager applied: " .. table.concat(changed, ", ") .. " | kb=" .. kb .. " joy=" .. joy)
+        end
+    end)
+    if not ok then
+        logWarn("disablePcInputAutoSwitch failed: " .. tostring(err))
     end
 end
 
@@ -137,6 +183,8 @@ end
 local function apply()
     if state.enabled then
         patchCsUiPcManager()
+        disablePcInputAutoSwitch()
+        state.csLogged = true
     end
     local dc = rawget(_G, "XDataCenter")
     if dc and dc.UiPcManager then
@@ -156,6 +204,7 @@ end
 
 function MobileUi.SetEnabled(on)
     state.enabled = on and true or false
+    state.csLogged = false
     apply()
 end
 
@@ -165,7 +214,7 @@ local ok, err = pcall(function()
         pcall(apply)
     end)
 end)
-if not ok and rawget(_G, "XLog") and XLog.Error then
-    XLog.Error("AscNet Mobile UI boot failed: " .. tostring(err))
+if not ok then
+    logWarn("boot failed: " .. tostring(err))
 end
 return MobileUi

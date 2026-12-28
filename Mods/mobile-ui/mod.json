@@ -1,0 +1,4 @@
+{
+  "name": "Mobile UI (Apollo / Touch)",
+  "description": "Forces IsPc() = false (touch/mobile UI layout). Toggle in Settings."
+}

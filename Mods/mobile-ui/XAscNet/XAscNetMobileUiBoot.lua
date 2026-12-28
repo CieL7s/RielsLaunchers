@@ -12,10 +12,19 @@ state.enabled = true
 
 local function logWarn(msg)
     local line = "[MobileUi] " .. tostring(msg)
+    pcall(function()
+        local f = io.open(CS.UnityEngine.Application.persistentDataPath .. "/mobile-ui.log", "ab")
+        if f then
+            f:write(os.date("%Y-%m-%d %H:%M:%S ") .. line .. "\n")
+            f:close()
+        end
+    end)
     if CS and CS.XLog and CS.XLog.Warning then
         pcall(CS.XLog.Warning, line)
-    elseif rawget(_G, "XLog") and XLog.Warning then
-        pcall(XLog.Warning, line)
+    elseif CS and CS.XLog and CS.XLog.Warn then
+        pcall(CS.XLog.Warn, line)
+    elseif CS and CS.XLog and CS.XLog.Debug then
+        pcall(CS.XLog.Debug, line)
     end
 end
 

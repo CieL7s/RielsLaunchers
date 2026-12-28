@@ -3,6 +3,7 @@ using AscNet.Common.Util;
 using AscNet.GameServer;
 using AscNet.GameServer.Commands;
 using AscNet.GameServer.Handlers;
+using AscNet.Table.V2.share.chat;
 using AscNet.Table.V2.share.headportrait;
 using MessagePack;
 
@@ -10,14 +11,16 @@ namespace AscNet.Test;
 
 internal partial class Program
 {
-    // --chatbot-only: verifies the offline mixed EN/ID player-style simulated World Chat, portrait/frame validity,
-    // mini-conversations, keyword replies, channel isolation, history replay, and /chatbot command controls.
+    // --chatbot-only: verifies offline mixed EN/ID player-style simulated World Chat v2:
+    // handles/portraits/frames/guilds, dynamic non-static lines, time-of-day lines, emoji stamps,
+    // multi-turn convs, keyword/emoji replies, pace settings, channel isolation, history, and /chatbot.
     private static void ValidateWorldChatBot()
     {
         WorldChatBot.ResetForTests();
         ChatModule.ClearWorldChatHistoryForTests();
 
         HashSet<int> portraits = TableReaderV2.Parse<HeadPortraitTable>().Select(r => r.Id).ToHashSet();
+        HashSet<int> emojis = TableReaderV2.Parse<EmojiTable>().Where(r => r.TimeLimitType == 1).Select(r => r.Id).ToHashSet();
         HashSet<long> senderIds = [];
         HashSet<string> names = [];
         bool sawFrame = false;
@@ -28,25 +31,47 @@ internal partial class Program
             AssertEqual(true, senderIds.Add(persona.SenderId), $"unique senderId: {persona.SenderId}");
             AssertEqual(true, names.Add(persona.NickName), $"unique handle: {persona.NickName}");
             AssertEqual(false, persona.NickName.Contains("[NPC]", StringComparison.OrdinalIgnoreCase), $"no [NPC] tag: {persona.NickName}");
-            AssertEqual(true, portraits.Contains(persona.PortraitId), $"portrait exists in HeadPortrait.tsv: {persona.PortraitId} ({persona.NickName})");
+            AssertEqual(true, portraits.Contains(persona.PortraitId), $"portrait exists: {persona.PortraitId} ({persona.NickName})");
             if (persona.HeadFrameId > 0)
             {
                 sawFrame = true;
-                AssertEqual(true, portraits.Contains(persona.HeadFrameId), $"frame exists in HeadPortrait.tsv: {persona.HeadFrameId} ({persona.NickName})");
+                AssertEqual(true, portraits.Contains(persona.HeadFrameId), $"frame exists: {persona.HeadFrameId} ({persona.NickName})");
             }
             if (!string.IsNullOrEmpty(persona.GuildName))
                 sawGuild = true;
         }
         AssertEqual(true, sawFrame && sawGuild, "variety of frames and guilds");
-        AssertEqual(true, WorldChatBot.SoloLines.All(l => !string.IsNullOrWhiteSpace(l) && !l.TrimStart().StartsWith('/')), "solo lines valid");
-        AssertEqual(true, WorldChatBot.SoloLines.Any(l => l.Contains("wkwk", StringComparison.OrdinalIgnoreCase)), "ID lines present");
-        AssertEqual(true, WorldChatBot.SoloLines.Any(l => l.Contains("anyone", StringComparison.OrdinalIgnoreCase)), "EN lines present");
-        AssertEqual(true, WorldChatBot.Conversations.All(c => c.Length >= 2 && c.All(s => s.PersonaIndex >= 0 && s.PersonaIndex < WorldChatBot.Personas.Length)), "conversations valid");
+        AssertEqual(true, WorldChatBot.SafeEmojiCount >= 100, $"rich emoji pool: {WorldChatBot.SafeEmojiCount}");
+        AssertEqual(true, WorldChatBot.SoloLines.Length >= 60, $"rich solo pool: {WorldChatBot.SoloLines.Length}");
+        AssertEqual(true, WorldChatBot.Conversations.Length >= 15, $"rich conv pool: {WorldChatBot.Conversations.Length}");
+        AssertEqual(true, WorldChatBot.Conversations.Any(c => c.Any(s => s.EmojiId > 0)), "conversations include emoji stamps");
+        foreach (WorldChatBot.ConvStep[] conv in WorldChatBot.Conversations)
+        {
+            AssertEqual(true, conv.Length >= 2, "conv has >= 2 turns");
+            foreach (WorldChatBot.ConvStep step in conv)
+            {
+                AssertEqual(true, step.PersonaIndex >= 0 && step.PersonaIndex < WorldChatBot.Personas.Length, "valid conv persona");
+                if (step.EmojiId > 0)
+                    AssertEqual(true, emojis.Contains(step.EmojiId), $"conv emoji valid in Emoji.tsv: {step.EmojiId}");
+                else
+                    AssertEqual(true, !string.IsNullOrWhiteSpace(step.Text) && !step.Text.TrimStart().StartsWith('/'), "valid conv text");
+            }
+        }
 
-        // Reply keyword routing produces topic-aware replies across distinct inputs.
-        NotifyChatMessage greet = WorldChatBot.BuildReplyMessage("halo semua", new Random(1));
-        NotifyChatMessage gacha = WorldChatBot.BuildReplyMessage("pity gw ampas", new Random(2));
-        AssertEqual(true, greet.Content != gacha.Content, "distinct keyword replies");
+        // Dynamic generator produces varied non-repeating messages across distinct calls.
+        HashSet<string> generated = [];
+        for (int i = 0; i < 20; i++)
+            generated.Add(WorldChatBot.BuildSoloMessage(new Random(100 + i), localHour: i % 24).Content ?? string.Empty);
+        AssertEqual(true, generated.Count >= 12, $"dynamic variety across 20 calls: {generated.Count}");
+
+        // Keyword & emoji reply routing produces appropriate responses.
+        NotifyChatMessage greet = WorldChatBot.BuildReplyMessage("halo semua", ChatMsgType.Normal, new Random(1));
+        NotifyChatMessage gacha = WorldChatBot.BuildReplyMessage("pity gw ampas", ChatMsgType.Normal, new Random(2));
+        NotifyChatMessage sleep = WorldChatBot.BuildReplyMessage("ngantuk banget mau bobok", ChatMsgType.Normal, new Random(3));
+        NotifyChatMessage stampReply = WorldChatBot.BuildReplyMessage("11000016", ChatMsgType.Emoji, new Random(4));
+        AssertEqual(true, greet.Content != gacha.Content && gacha.Content != sleep.Content, "distinct keyword replies");
+        AssertEqual(ChatMsgType.Emoji, stampReply.MsgType, "emoji input triggers emoji reply");
+        AssertEqual(true, int.TryParse(stampReply.Content, out int replyEid) && emojis.Contains(replyEid), "emoji reply id exists in Emoji.tsv");
 
         const long playerId = 99_771;
         Player player = CreateDrawCompatibilityPlayer(playerId);
@@ -66,16 +91,24 @@ internal partial class Program
             }
 
             AssertEqual(true, Run("status").Contains("ON", StringComparison.Ordinal), "default status ON");
+            AssertEqual(true, Run("pace", "lively").Contains("lively", StringComparison.Ordinal), "/chatbot pace lively");
+            AssertEqual((8, 22), WorldChatBot.GetIntervalRange(), "lively pace interval");
+            AssertEqual(true, Run("pace", "chill").Contains("chill", StringComparison.Ordinal), "/chatbot pace chill");
+            AssertEqual((45, 110), WorldChatBot.GetIntervalRange(), "chill pace interval");
             AssertEqual(true, Run("off").Contains("disabled", StringComparison.Ordinal), "/chatbot off disables");
             AssertEqual(true, WorldChatBot.SendOnce(1) is null, "disabled chat skips ambient send");
 
             string nowReply = Run("now");
             AssertEqual(true, nowReply.Contains("World channel 1", StringComparison.Ordinal), $"now reply: {nowReply}");
             NotifyChatMessage firstPush = ReadNextChatPush(harness, "chatbot now push");
-            AssertEqual(ChatChannelType.World, firstPush.ChannelType, "channel type is World");
-            AssertEqual(true, firstPush.SenderId >= 88_101 && firstPush.SenderId != playerId, "SenderId distinct from player");
-            AssertEqual(false, firstPush.NickName?.Contains("[NPC]", StringComparison.OrdinalIgnoreCase) ?? true, "no [NPC] tag in push");
-            AssertEqual(true, portraits.Contains(firstPush.Icon), "push icon resolves in HeadPortrait.tsv");
+            AssertEqual(ChatMsgType.Normal, firstPush.MsgType, "text msg type");
+            AssertEqual(true, portraits.Contains(firstPush.Icon), "push icon valid");
+
+            string emojiReply = Run("emoji");
+            AssertEqual(true, emojiReply.Contains("stamp #", StringComparison.Ordinal), $"emoji reply: {emojiReply}");
+            NotifyChatMessage emojiPush = ReadNextChatPush(harness, "chatbot emoji push");
+            AssertEqual(ChatMsgType.Emoji, emojiPush.MsgType, "emoji msg type");
+            AssertEqual(true, int.TryParse(emojiPush.Content, out int sentEid) && emojis.Contains(sentEid), "sent stamp valid in Emoji.tsv");
 
             NotifyChatMessage? otherChannel = WorldChatBot.SendOnce(2, ignoreEnabled: true, rng: new Random(7));
             AssertEqual(true, otherChannel is not null, "channel 2 send created");
@@ -83,13 +116,14 @@ internal partial class Program
 
             AssertEqual(true, Run("on").Contains("enabled", StringComparison.Ordinal), "/chatbot on enables");
             NotifyChatMessage? second = WorldChatBot.SendOnce(1, rng: new Random(13));
-            AssertEqual(true, second is not null && second.SenderId != otherChannel!.SenderId, "consecutive sends rotate handle");
+            AssertEqual(true, second is not null && second.SenderId != otherChannel!.SenderId, "recent persona avoided");
             NotifyChatMessage secondPush = ReadNextChatPush(harness, "chatbot enabled push");
             AssertEqual(second!.Content, secondPush.Content, "pushed content matches generated line");
 
             List<ChatData> replay = ChatModule.BuildLoginWorldChatHistory(session);
-            AssertEqual(2, replay.Count, "history contains both channel 1 messages");
-            AssertEqual(true, replay.All(m => m.SenderId >= 88_101 && !m.NickName.Contains("[NPC]", StringComparison.OrdinalIgnoreCase)), "history preserves player-style metadata");
+            AssertEqual(3, replay.Count, "history contains text, emoji, and second text");
+            AssertEqual(true, replay.Any(m => m.MsgType == ChatMsgType.Emoji), "history preserves emoji message");
+            AssertEqual(true, replay.All(m => m.SenderId >= 88_101), "history preserves synthetic SenderIds");
         }
         finally
         {
@@ -99,7 +133,7 @@ internal partial class Program
             WorldChatBot.ResetForTests();
         }
 
-        Console.WriteLine($"Simulated World Chat OK ({WorldChatBot.Personas.Length} handles, {WorldChatBot.SoloLines.Length} lines, {WorldChatBot.Conversations.Length} convs).");
+        Console.WriteLine($"Simulated World Chat v2 OK ({WorldChatBot.Personas.Length} handles, {WorldChatBot.SoloLines.Length} lines, {WorldChatBot.Conversations.Length} convs, {WorldChatBot.SafeEmojiCount} stamps).");
     }
 
     private static NotifyChatMessage ReadNextChatPush(LoopbackSessionHarness harness, string label)

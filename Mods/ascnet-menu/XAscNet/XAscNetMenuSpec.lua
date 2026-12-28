@@ -1707,6 +1707,63 @@ return require("XCommon/Json").decode([==[
        ]
       }
      ]
+    },
+    {
+     "cmd": "chatbot",
+     "actions": [
+      {
+       "id": "status",
+       "line": [
+        "status"
+       ]
+      },
+      {
+       "id": "on",
+       "line": [
+        "on"
+       ]
+      },
+      {
+       "id": "off",
+       "line": [
+        "off"
+       ]
+      },
+      {
+       "id": "now",
+       "line": [
+        "now"
+       ]
+      },
+      {
+       "id": "emoji",
+       "line": [
+        "emoji"
+       ]
+      },
+      {
+       "id": "pace",
+       "line": [
+        "pace",
+        "{pace}"
+       ],
+       "fields": [
+        {
+         "id": "pace",
+         "arg": "Value",
+         "kind": "choice",
+         "label": "f.chatPace",
+         "sample": "normal",
+         "regex": "^(chill|normal|lively)$",
+         "choices": [
+          "chill",
+          "normal",
+          "lively"
+         ]
+        }
+       ]
+      }
+     ]
     }
    ]
   }
@@ -1741,6 +1798,15 @@ return require("XCommon/Json").decode([==[
   "c.save.help": {"en": "Write your current session to the database.", "zh-TW": "將目前的連線狀態寫入資料庫。", "ko": "현재 세션을 데이터베이스에 저장합니다.", "ja": "現在のセッションをデータベースに書き込みます。", "zh-CN": "将当前会话写入数据库。"},
   "c.help": {"en": "Help", "zh-TW": "說明", "ko": "도움말", "ja": "ヘルプ", "zh-CN": "帮助"},
   "c.help.help": {"en": "Ask the server for its command list, or details of one command.", "zh-TW": "向伺服器查詢指令列表,或單一指令的詳細說明。", "ko": "서버에 명령어 목록 또는 특정 명령어의 설명을 요청합니다.", "ja": "サーバーにコマンド一覧、または個別コマンドの詳細を問い合わせます。", "zh-CN": "向服务器查询指令列表,或单个指令的详细说明。"},
+  "c.chatbot": {"en": "World Chat", "zh-TW": "世界聊天", "ko": "월드 채팅", "ja": "ワールドチャット", "zh-CN": "世界聊天"},
+  "c.chatbot.help": {"en": "Toggle offline simulated World Chat, send a line or stamp, or change its pace.", "zh-TW": "開關離線模擬世界聊天、發送訊息或貼圖、調整頻率。", "ko": "오프라인 월드 채팅 시뮬레이션을 켜고 끄거나 메시지·이모티콘 전송 및 속도를 변경합니다.", "ja": "オフラインのワールドチャット模擬を切り替え、発言・スタンプ送信や間隔変更を行います。", "zh-CN": "开关离线模拟世界聊天、发送消息或表情、调整频率。"},
+  "a.chatbot.status": {"en": "Show status", "zh-TW": "查看狀態", "ko": "상태 보기", "ja": "状態を表示", "zh-CN": "查看状态"},
+  "a.chatbot.on": {"en": "Turn ON", "zh-TW": "開啟", "ko": "켜기", "ja": "オンにする", "zh-CN": "开启"},
+  "a.chatbot.off": {"en": "Turn OFF", "zh-TW": "關閉", "ko": "끄기", "ja": "オフにする", "zh-CN": "关闭"},
+  "a.chatbot.now": {"en": "Send message now", "zh-TW": "立即發送訊息", "ko": "지금 메시지 보내기", "ja": "今すぐメッセージ送信", "zh-CN": "立即发送消息"},
+  "a.chatbot.emoji": {"en": "Send stamp now", "zh-TW": "立即發送貼圖", "ko": "지금 스탬프 보내기", "ja": "今すぐスタンプ送信", "zh-CN": "立即发送表情"},
+  "a.chatbot.pace": {"en": "Set chat pace", "zh-TW": "設定聊天頻率", "ko": "채팅 속도 설정", "ja": "チャット間隔を設定", "zh-CN": "设置聊天频率"},
+  "f.chatPace": {"en": "Pace", "zh-TW": "頻率", "ko": "속도", "ja": "間隔", "zh-CN": "频率"},
   "a.item.add": {"en": "Add item", "zh-TW": "新增道具", "ko": "아이템 추가", "ja": "アイテムを追加", "zh-CN": "添加道具"},
   "a.item.addall": {"en": "Add every item", "zh-TW": "新增所有道具", "ko": "모든 아이템 추가", "ja": "全アイテムを追加", "zh-CN": "添加所有道具"},
   "a.item.cogs1m": {"en": "Add 1,000,000 Cogs", "zh-TW": "新增 1,000,000 螺母", "ko": "코그 1,000,000 추가", "ja": "ナット 1,000,000 追加", "zh-CN": "添加 1,000,000 螺母"},

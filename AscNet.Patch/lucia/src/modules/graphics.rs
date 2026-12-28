@@ -43,6 +43,8 @@ mod graphics_params;
 mod graphics_perf;
 #[path = "graphics_tweaks.rs"]
 mod graphics_tweaks;
+#[path = "graphics_xui_prof.rs"]
+mod graphics_xui_prof;
 #[path = "graphics_settings.rs"]
 mod graphics_settings;
 
@@ -566,6 +568,7 @@ unsafe fn run() -> Result<()> {
     let mut dps_meter = DpsMeter::default();
     let mut settings = graphics_settings::Settings::default();
     let mut damage_hook = graphics_dps_hits::DamageHook::default();
+    let mut xui_prof = graphics_xui_prof::XuiProfiler::default();
     let mut overlay_started = false;
     let mut notice = graphics_notice::Notice::default();
     let _quit_hook = match graphics_tweaks::watch_quit(&il, &assemblies) {
@@ -629,6 +632,7 @@ unsafe fn run() -> Result<()> {
         nofade.update(&il, desired.nofade, &mut errors);
         engine_tune.update(&il, desired.aniso, desired.fastload, &mut errors);
         gc_stats.update(&il, desired.framestats);
+        xui_prof.update(&il, &assemblies);
         avg_voice_unmute.update(desired.cn_vn_voices);
         fight_fov.update(&il, &assemblies, desired.fight_fov, &mut errors);
         ultrawide.update(&bridge, desired.ultrawide, &mut errors);

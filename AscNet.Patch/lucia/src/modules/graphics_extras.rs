@@ -391,6 +391,8 @@ unsafe fn find_bool_prop(il: &Il2cpp, class: *mut c_void, class_name: &str, gett
 /// Optional zero-visual-loss Unity engine knobs: `aniso` and `fastload`.
 pub(super) struct EngineTune {
     aniso: HeldInt,
+    aniso_limits: Option<*mut c_void>,
+    aniso_limits_applied: bool,
     bg_prio: HeldInt,
     upload_slice: HeldInt,
     upload_buf: HeldInt,
@@ -405,6 +407,8 @@ impl EngineTune {
     pub(super) unsafe fn new(il: &Il2cpp, assemblies: &[*mut c_void]) -> Self {
         let mut tune = Self {
             aniso: HeldInt::default(),
+            aniso_limits: None,
+            aniso_limits_applied: false,
             bg_prio: HeldInt::default(),
             upload_slice: HeldInt::default(),
             upload_buf: HeldInt::default(),
@@ -421,12 +425,20 @@ impl EngineTune {
             tune.upload_buf.prop = find_int_prop(il, q, "QualitySettings", "get_asyncUploadBufferSize", "set_asyncUploadBufferSize", &["System.Int32"]);
             tune.upload_persist = find_bool_prop(il, q, "QualitySettings", "get_asyncUploadPersistentBuffer", "set_asyncUploadPersistentBuffer");
         }
+        if let Some((tex, _)) = il.find_class(assemblies, UNITY, "Texture") {
+            (il.class_init)(tex);
+            if tune.aniso.prop.is_none() {
+                tune.aniso.prop = find_int_prop(il, tex, "Texture", "get_anisotropicFiltering", "set_anisotropicFiltering", &["UnityEngine.AnisotropicFiltering", "System.Int32"]);
+            }
+            tune.aniso_limits = il.static_method(tex, "Texture", "SetGlobalAnisotropicFilteringLimits", &["System.Int32", "System.Int32"]).ok();
+        }
         if let Some((app, _)) = il.find_class(assemblies, UNITY, "Application") {
             (il.class_init)(app);
             tune.bg_prio.prop = find_int_prop(il, app, "Application", "get_backgroundLoadingPriority", "set_backgroundLoadingPriority", &["UnityEngine.ThreadPriority", "System.Int32"]);
         }
         let mut found = Vec::new();
         if tune.aniso.prop.is_some() { found.push("anisotropicFiltering"); }
+        if tune.aniso_limits.is_some() { found.push("SetGlobalAnisotropicFilteringLimits"); }
         if tune.bg_prio.prop.is_some() { found.push("backgroundLoadingPriority"); }
         if tune.upload_slice.prop.is_some() { found.push("asyncUploadTimeSlice"); }
         if tune.upload_buf.prop.is_some() { found.push("asyncUploadBufferSize"); }
@@ -436,12 +448,32 @@ impl EngineTune {
     }
 
     pub(super) unsafe fn update(&mut self, il: &Il2cpp, aniso: Option<i32>, fastload: bool, errors: &mut Vec<(String, String)>) {
-        if aniso.is_some() && self.aniso.prop.is_none() {
-            note(&mut self.aniso_err, false, "aniso", "", "QualitySettings.anisotropicFiltering not available in this build", "aniso is unchanged");
+        if aniso.is_some() && self.aniso.prop.is_none() && self.aniso_limits.is_none() {
+            note(&mut self.aniso_err, false, "aniso", "", "anisotropicFiltering not available in this build", "aniso is unchanged");
             errors.push(("aniso".into(), "anisotropicFiltering unavailable".into()));
         } else if let Some(err) = self.aniso.hold(il, "aniso", aniso, false) {
             note(&mut self.aniso_err, false, "aniso", "", err, "aniso is unchanged");
             errors.push(("aniso".into(), err.into()));
+        }
+        if let Some(limits_fn) = self.aniso_limits {
+            let want_force = aniso == Some(2);
+            if want_force && !self.aniso_limits_applied {
+                let (mut forced_min, mut global_max) = (16i32, 16i32);
+                let mut args = [(&mut forced_min as *mut i32).cast::<c_void>(), (&mut global_max as *mut i32).cast::<c_void>()];
+                let mut ex = std::ptr::null_mut();
+                (il.invoke)(limits_fn, std::ptr::null_mut(), args.as_mut_ptr(), &mut ex);
+                if ex.is_null() {
+                    self.aniso_limits_applied = true;
+                    il2cpp::ok("aniso limits", "Texture.SetGlobalAnisotropicFilteringLimits(16, 16)");
+                }
+            } else if !want_force && self.aniso_limits_applied {
+                let (mut forced_min, mut global_max) = (-1i32, -1i32);
+                let mut args = [(&mut forced_min as *mut i32).cast::<c_void>(), (&mut global_max as *mut i32).cast::<c_void>()];
+                let mut ex = std::ptr::null_mut();
+                (il.invoke)(limits_fn, std::ptr::null_mut(), args.as_mut_ptr(), &mut ex);
+                self.aniso_limits_applied = false;
+                il2cpp::ok("aniso limits", "restored (-1, -1)");
+            }
         }
         if fastload {
             let any = self.bg_prio.prop.is_some() || self.upload_slice.prop.is_some() || self.upload_buf.prop.is_some() || self.upload_persist.is_some();

@@ -15,6 +15,7 @@ use super::graphics_lua;
 use super::graphics_overlay;
 use super::graphics_params::{self, Config};
 use super::graphics_perf;
+use super::graphics_xui_prof;
 use super::il2cpp;
 
 pub(super) const ADDR: &str = "127.0.0.1:47379";
@@ -77,6 +78,28 @@ fn dispatch(line: &str) -> String {
             graphics_perf::reset_snapshot();
             "OK reset".to_owned()
         }
+        "XUIPROF" => match arg.to_ascii_lowercase().as_str() {
+            "on" => {
+                graphics_xui_prof::set_enabled(true);
+                let start = Instant::now();
+                while start.elapsed() < Duration::from_millis(1200) {
+                    if graphics_xui_prof::is_installed() {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(25));
+                }
+                format!("OK {}", graphics_xui_prof::snapshot_json())
+            }
+            "off" => {
+                graphics_xui_prof::set_enabled(false);
+                "OK off".to_owned()
+            }
+            "reset" => {
+                graphics_xui_prof::reset();
+                "OK reset".to_owned()
+            }
+            _ => format!("OK {}", graphics_xui_prof::snapshot_json()),
+        },
         "CATALOGUE" => {
             graphics_live::FORCE_CATALOGUE.store(true, Relaxed);
             // Wait briefly for the worker loop (500 ms tick) if catalogue is still empty.
@@ -109,7 +132,7 @@ fn dispatch(line: &str) -> String {
                 run_lua(arg)
             }
         }
-        _ => format!("ERR unknown command `{cmd}` (PING, STATUS, PERF, RESET_PERF, CATALOGUE [filter], SET <k> <v>, UNSET <k>, SAVE, LUA <code>, LUA_B64 <b64>)"),
+        _ => format!("ERR unknown command `{cmd}` (PING, STATUS, PERF, RESET_PERF, XUIPROF [on|off|reset], CATALOGUE [filter], SET <k> <v>, UNSET <k>, SAVE, LUA <code>, LUA_B64 <b64>)"),
     }
 }
 

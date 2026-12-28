@@ -56,6 +56,9 @@ def main() -> int:
     p_cat = sub.add_parser("catalogue")
     p_cat.add_argument("filter", nargs="?", default="")
 
+    p_xp = sub.add_parser("xuiprof")
+    p_xp.add_argument("action", nargs="?", default="show", choices=["show", "on", "off", "reset"])
+
     p_set = sub.add_parser("set")
     p_set.add_argument("key")
     p_set.add_argument("value")
@@ -80,6 +83,8 @@ def main() -> int:
         line = "SAVE"
     elif args.cmd == "catalogue":
         line = f"CATALOGUE {args.filter}".strip()
+    elif args.cmd == "xuiprof":
+        line = "XUIPROF" if args.action == "show" else f"XUIPROF {args.action}"
     elif args.cmd == "set":
         line = f"SET {args.key} {args.value}"
     elif args.cmd == "unset":

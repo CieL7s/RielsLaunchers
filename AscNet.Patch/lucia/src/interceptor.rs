@@ -48,12 +48,16 @@ impl Interceptor {
 
     #[allow(dead_code)]
     pub unsafe fn replace(&mut self, addr: usize, routine: RetnRoutine) -> Result<()> {
+        self.replace_with_data(addr, routine, 0)
+    }
+
+    pub unsafe fn replace_with_data(&mut self, addr: usize, routine: RetnRoutine, user_data: usize) -> Result<()> {
         check_prologue(addr)?;
         let hooker = Hooker::new(
             addr,
             HookType::Retn(routine),
             CallbackOption::None,
-            0,
+            user_data,
             HookFlags::empty(),
         );
 

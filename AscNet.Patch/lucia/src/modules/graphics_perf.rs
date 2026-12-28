@@ -1,12 +1,14 @@
 //! Lightweight frame-spike profiler: Present only measures frame deltas and pushes rare events
 //! into a try_lock buffer; the graphics worker drains and writes `ascnet-perf.log` (never I/O in Present).
 use std::{
+    collections::VecDeque,
     fs::OpenOptions,
     io::Write,
-    sync::{Mutex, Once},
+    sync::{LazyLock, Mutex, Once},
     time::{Duration, Instant},
 };
 
+use super::graphics_control::json_str;
 use super::graphics_live;
 
 const LOG_FILE: &str = "ascnet-perf.log";
@@ -15,9 +17,37 @@ const SPIKE_THRESHOLD: Duration = Duration::from_millis(50);
 const SUMMARY_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_SPIKES_PER_WINDOW: u32 = 40;
 const MAX_QUEUED_EVENTS: usize = 128;
+const MAX_RECENT_SPIKES: usize = 20;
 const SAMPLES: usize = 512;
 
+#[derive(Default)]
+struct PerfSnapshot {
+    last_summary: String,
+    recent_spikes: VecDeque<String>,
+}
+
 static EVENTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static SNAPSHOT: LazyLock<Mutex<PerfSnapshot>> = LazyLock::new(|| Mutex::new(PerfSnapshot::default()));
+
+pub(super) fn snapshot_json() -> String {
+    let Ok(guard) = SNAPSHOT.lock() else {
+        return "{\"summary\":\"\",\"spikes\":[]}".to_owned();
+    };
+    let mut spikes = String::from("[");
+    for (i, line) in guard.recent_spikes.iter().enumerate() {
+        if i > 0 { spikes.push(','); }
+        spikes.push_str(&json_str(line));
+    }
+    spikes.push(']');
+    format!("{{\"summary\":{},\"spikes\":{spikes}}}", json_str(&guard.last_summary))
+}
+
+pub(super) fn reset_snapshot() {
+    if let Ok(mut guard) = SNAPSHOT.lock() {
+        guard.last_summary.clear();
+        guard.recent_spikes.clear();
+    }
+}
 
 pub(super) fn flush_log() {
     let batch = {
@@ -27,6 +57,18 @@ pub(super) fn flush_log() {
         }
         std::mem::take(&mut *guard)
     };
+    if let Ok(mut snap) = SNAPSHOT.lock() {
+        for line in &batch {
+            if line.starts_with("[perf] STAT ") {
+                snap.last_summary.clone_from(line);
+            } else if line.starts_with("[perf] SPIKE ") {
+                if snap.recent_spikes.len() == MAX_RECENT_SPIKES {
+                    snap.recent_spikes.pop_front();
+                }
+                snap.recent_spikes.push_back(line.clone());
+            }
+        }
+    }
     static TRIM: Once = Once::new();
     let Some(path) = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(LOG_FILE))) else { return };
     TRIM.call_once(|| {

@@ -17,6 +17,8 @@
 //! Dump roots: `UnityEngine.Rendering.Universal.RenderPIplineQualityManger` (statics, `GetRuntimeData()`, `Is*()`
 //! flags), `XQualityManager.Instance`, `XResolutionManager` statics and the managed `UnityEngine.QualitySettings`
 //! getters that survived stripping. Objects are followed only into quality/pipeline classes (see `followed`).
+#[path = "graphics_control.rs"]
+mod graphics_control;
 #[path = "graphics_extras.rs"]
 mod graphics_extras;
 #[path = "graphics_fight_fov.rs"]
@@ -50,7 +52,7 @@ use anyhow::{Context, Result};
 
 use super::il2cpp::{self, export, Il2cpp, FLAG_STATIC};
 use crate::util::{c_string, read_csharp_string};
-use graphics_live::{Live, Status, DPS_COMPACT_ACTIVE, FRAMESTATS_ENABLED, LIVE, OVERLAY_ENABLED, OVERLAY_VISIBLE};
+use graphics_live::{Live, Status, DPS_COMPACT_ACTIVE, FORCE_CATALOGUE, FRAMESTATS_ENABLED, LIVE, OVERLAY_ENABLED, OVERLAY_VISIBLE};
 use graphics_params::{Config, CONFIG_FILE};
 use graphics_extras::{EngineTune, Fps, GcStats, NoFade};
 use graphics_fight_fov::FightFov;
@@ -168,6 +170,9 @@ pub fn spawn_if_enabled() {
     }
     if config.fastload {
         requested.push("fastload = on".into());
+    }
+    if config.control {
+        requested.push("control = on".into());
     }
     ok("graphics options requested", &format!("{} in {CONFIG_FILE}; applying once IL2CPP is ready", requested.join(", ")));
     live().desired = config.into();
@@ -596,6 +601,7 @@ unsafe fn run() -> Result<()> {
         OVERLAY_ENABLED.store(desired.overlay, Ordering::Relaxed);
         DPS_COMPACT_ACTIVE.store(desired.dps_meter && desired.dps_compact, Ordering::Relaxed);
         FRAMESTATS_ENABLED.store(desired.framestats, Ordering::Relaxed);
+        graphics_control::update(desired.control);
         if !overlay_started && (desired.overlay || desired.dps_meter || desired.framestats) {
             // Installing through the bridge avoids Wine's dummy-window destroy stall on this worker.
             match &bridge {
@@ -632,7 +638,8 @@ unsafe fn run() -> Result<()> {
         damage_hook.update(&il, &assemblies, desired.dps_meter);
         let dps = dps_meter.update(&bridge, desired.dps_meter, dps_reset, &mut errors);
         let overlay_visible = OVERLAY_VISIBLE.load(Ordering::Relaxed);
-        let need_cat = !runtime_data.is_null() && (!cat_built || runtime_data != cat_data_ptr || desired.overrides != cat_overrides || overlay_visible);
+        let force_cat = FORCE_CATALOGUE.load(Ordering::Relaxed);
+        let need_cat = !runtime_data.is_null() && (!cat_built || runtime_data != cat_data_ptr || desired.overrides != cat_overrides || overlay_visible || force_cat);
         let rebuilt_catalogue = if need_cat {
             cat_built = true;
             cat_data_ptr = runtime_data;
@@ -648,6 +655,9 @@ unsafe fn run() -> Result<()> {
             let mut live = live();
             if let Some(catalogue) = rebuilt_catalogue {
                 live.catalogue = catalogue;
+            }
+            if force_cat {
+                FORCE_CATALOGUE.store(false, Ordering::Relaxed);
             }
             live.dps = dps;
             live.status = Status {

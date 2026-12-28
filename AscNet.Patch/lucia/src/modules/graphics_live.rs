@@ -13,6 +13,7 @@ pub(crate) static OVERLAY_ENABLED: AtomicBool = AtomicBool::new(false);
 pub(crate) static OVERLAY_VISIBLE: AtomicBool = AtomicBool::new(false);
 pub(crate) static DPS_COMPACT_ACTIVE: AtomicBool = AtomicBool::new(false);
 pub(crate) static FRAMESTATS_ENABLED: AtomicBool = AtomicBool::new(false);
+pub(crate) static FORCE_CATALOGUE: AtomicBool = AtomicBool::new(false);
 
 static GC0_COUNT: AtomicI32 = AtomicI32::new(-1);
 static GC1_COUNT: AtomicI32 = AtomicI32::new(-1);
@@ -82,6 +83,8 @@ pub(crate) struct Desired {
     pub aniso: Option<i32>,
     /// `fastload = on`: higher `backgroundLoadingPriority` and async GPU upload budget (zero visual loss).
     pub fastload: bool,
+    /// `control = on`: opt-in localhost TCP control endpoint (`127.0.0.1:47379`).
+    pub control: bool,
 }
 
 impl Default for Desired {
@@ -108,6 +111,7 @@ impl Default for Desired {
             framestats: false,
             aniso: None,
             fastload: false,
+            control: false,
         }
     }
 }

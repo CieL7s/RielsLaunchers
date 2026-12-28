@@ -440,7 +440,7 @@ namespace AscNet.GameServer.Handlers
             foreach (int channelId in validChannels)
                 P2P.P2PBridge.PublishWorldChat(senderSession, channelId, message);
             if (message.MsgType is ChatMsgType.Normal or ChatMsgType.Emoji)
-                WorldChatBot.OnPlayerWorldMessage(validChannels[0], message.Content, message.MsgType);
+                WorldChatBot.OnPlayerWorldMessage(validChannels[0], message.Content, message.MsgType, message.NickName);
         }
 
         internal static List<int> GetActiveWorldChannels()

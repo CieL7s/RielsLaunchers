@@ -135,6 +135,8 @@ internal partial class Program
                 WorldChatBotAi.ExtractContent("data: {\"choices\":[{\"delta\":{\"content\":\"gas \"}}]}\ndata: {\"choices\":[{\"delta\":{\"content\":\"wz\"}}]}\ndata: [DONE]"),
                 "ExtractContent joins SSE delta chunks");
             AssertEqual("clean text", WorldChatBotAi.SanitizeSingleLine("  \"**clean\ntext**\"  "), "SanitizeSingleLine cleans markdown and quotes");
+            AssertEqual("halo!", WorldChatBotAi.ExtractContent("{\"choices\":[{\"message\":{\"content\":\"<think>hmm</think>halo!\"}}]}"), "ExtractContent strips think tags");
+            AssertEqual(WorldChatBot.Personas.Length, WorldChatBotAi.PersonaProfileCount, "every persona has a profile");
         }
         finally
         {

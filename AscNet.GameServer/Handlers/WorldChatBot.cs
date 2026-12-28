@@ -734,7 +734,7 @@ namespace AscNet.GameServer.Handlers
             return false;
         }
 
-        internal static void OnPlayerWorldMessage(int channelId, string? content, ChatMsgType msgType = ChatMsgType.Normal)
+        internal static void OnPlayerWorldMessage(int channelId, string? content, ChatMsgType msgType = ChatMsgType.Normal, string? playerName = null)
         {
             CancellationToken? token;
             lock (StateLock)
@@ -753,8 +753,9 @@ namespace AscNet.GameServer.Handlers
             if (msgType is not (ChatMsgType.Normal or ChatMsgType.Emoji))
                 return;
 
+            string speaker = string.IsNullOrWhiteSpace(playerName) ? "Player" : playerName.Trim();
             if (msgType == ChatMsgType.Normal && !string.IsNullOrWhiteSpace(content))
-                WorldChatBotAi.RecordLine("Player", content);
+                WorldChatBotAi.RecordLine(speaker, content);
 
             _ = Task.Run(async () =>
             {
@@ -769,7 +770,7 @@ namespace AscNet.GameServer.Handlers
                         Persona persona;
                         lock (StateLock)
                             persona = PickPersonaLocked(Random.Shared);
-                        string? aiText = await WorldChatBotAi.GenerateReplyAsync(persona.NickName, "Player", content, token.Value);
+                        string? aiText = await WorldChatBotAi.GenerateReplyAsync(persona.NickName, speaker, content, token.Value);
                         reply = aiText is not null
                             ? CreateTextPacket(persona, aiText)
                             : BuildReplyMessage(content, msgType);
@@ -779,7 +780,7 @@ namespace AscNet.GameServer.Handlers
                         reply = BuildReplyMessage(content, msgType);
                     }
                     if (reply.MsgType == ChatMsgType.Normal && !string.IsNullOrWhiteSpace(reply.Content))
-                        WorldChatBotAi.RecordLine(reply.NickName, reply.Content);
+                        WorldChatBotAi.RecordLine(reply.NickName ?? string.Empty, reply.Content);
                     ChatModule.PublishBotWorldChat(channelId, reply);
                     if (msgType == ChatMsgType.Normal && Random.Shared.Next(100) < 30)
                     {
@@ -820,7 +821,7 @@ namespace AscNet.GameServer.Handlers
 
             NotifyChatMessage message = BuildSoloMessage(rng);
             if (!string.IsNullOrWhiteSpace(message.Content))
-                WorldChatBotAi.RecordLine(message.NickName, message.Content);
+                WorldChatBotAi.RecordLine(message.NickName ?? string.Empty, message.Content);
             foreach (int ch in channels)
                 ChatModule.PublishBotWorldChat(ch, message);
             return message;
@@ -871,7 +872,7 @@ namespace AscNet.GameServer.Handlers
                     ? CreateEmojiPacket(persona, step.EmojiId)
                     : CreateTextPacket(persona, step.Text ?? string.Empty);
                 if (step.EmojiId == 0 && !string.IsNullOrWhiteSpace(message.Content))
-                    WorldChatBotAi.RecordLine(message.NickName, message.Content);
+                    WorldChatBotAi.RecordLine(message.NickName ?? string.Empty, message.Content);
                 foreach (int ch in channels)
                     ChatModule.PublishBotWorldChat(ch, message);
             }
@@ -910,7 +911,7 @@ namespace AscNet.GameServer.Handlers
                 if (!byName.TryGetValue(nick, out Persona? persona))
                     continue;
                 NotifyChatMessage msg = CreateTextPacket(persona, text);
-                WorldChatBotAi.RecordLine(msg.NickName, msg.Content ?? string.Empty);
+                WorldChatBotAi.RecordLine(msg.NickName ?? string.Empty, msg.Content ?? string.Empty);
                 foreach (int ch in channels)
                     ChatModule.PublishBotWorldChat(ch, msg);
             }

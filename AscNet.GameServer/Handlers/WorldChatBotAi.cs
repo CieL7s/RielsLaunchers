@@ -13,9 +13,53 @@ namespace AscNet.GameServer.Handlers
         internal sealed record AiConfig(string BaseUrl, string Model, string ApiKey);
         internal sealed record ChatLine(string NickName, string Text);
 
-        private const int MaxHistory = 12;
-        private const int RequestTimeoutSeconds = 12;
+        private const int MaxHistory = 16;
+        private const int RequestTimeoutSeconds = 20;
         private const string FallbackConfigPath = "Configs/chatbot_ai.local.json";
+
+        private static readonly Dictionary<string, string> PersonaProfiles = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["KuroKopi"] = "ID santai, ngopi addict, veteran chill. Suka ngobrolin serum, dorm, bgm lobby, dan pull tipis. Ketikan lowercase pendek, jarang pake tanda seru.",
+            ["Shiroi"] = "Mixed ID-EN, cozy aesthetic player. Fokus ke coating, foto lobby, soundtrack, dan arc story sedih. Ramah tapi kalem, gak heboh.",
+            ["Rei_99"] = "Pure casual EN, lurker singkat (2-8 words). Sering nyaut dry humor atau one-liner soal RNG, lag, atau dodge miss.",
+            ["Bintang"] = "ID santai anak malam, pekerja yang main buat lepas stres. Suka keluhan serum cap, ngantuk, dan daily mepet reset.",
+            ["Vex"] = "Mixed EN-ID, competitive WZ/PPC sweat. Bahas rotasi QTE, orb rng, affix, dan timing parry. Singkat, to the point, agak blak-blakan.",
+            ["Natsuha"] = "ID ceria tapi natural (bukan alay). Suka lore, karakter Lucia/Liv/Vera, kadang nanya santai atau nyautin obrolan orang.",
+            ["Raka"] = "ID kasual cowok tongkrongan. Suka becanda soal cogs habis, overclock gagal, pity ampas, pake wkwk/jir secukupnya.",
+            ["Sora"] = "Pure casual EN, story & music enjoyer. Loves discussing chapters, boss themes, and Babylonia vibes. Laid back, lowercase.",
+            ["Tama"] = "Mixed ID-EN, meme-y tapi hemat kata. Sering nyeletuk relatable atau reaction singkat 'real', 'pain', 'klasik kuro'.",
+            ["Mizu"] = "ID kalem, suka bantu teori build (memory reso, sig weapon, CUB) kalau ada yg nanya, santai gak menggurui.",
+            ["Cael"] = "Pure casual EN, sarcastic veteran who still loves the game. Dry jokes about hard pity, bad orb RNG, and skill issue.",
+            ["Deka"] = "ID santai gamer mekanik. Bahas boss fase 2, parry window, Babel/Norman, dan retry berkali-kali biar clean run.",
+            ["Yume"] = "Mixed ID-EN, coating collector & screenshot hunter. Seneng detail animasi ulti, efek skin, cuaca/hujan lobby.",
+            ["Akira"] = "ID singkat agak tsundere/deadpan. Suka roasting ringan ('skill issue wkwk') tapi tetep asik diajak ngobrol.",
+            ["Hazel"] = "Pure casual EN, comfy casual player. Rarely sweats scores, plays older frames just because they look cool.",
+            ["NekoByte"] = "Mixed ID-EN, night owl techy player. Suka bahas grafik, fps, UI, update baru, atau iseng afk dengerin Kuroro Cafe.",
+            ["Fajar"] = "ID santai logis, suka diskusi strategi tim (lightning/ice/fire/dark/physical) dan prioritas hemat BC.",
+            ["KiraMizu"] = "Mixed ID-EN, emotional lore reader. Gampang baper sama story berat, suka ngobrolin karakter favorit dan ending.",
+            ["Ocha"] = "ID hangat & normal (kayak temen discord). Sesekali ngingetin makan/minum/istirahat kalau udah larut malam.",
+            ["Zeth"] = "Pure casual EN, hype on combat animations and boss fights. Talks about Crimson Weave, Pyroath, Hyperreal, Stigmata, Lee.",
+            ["Mikael"] = "ID santai agak random. Kadang mulai topik ringan soal aktivitas, ngantuk, atau iseng nanya build aneh.",
+            ["Rina_ID"] = "ID santai cewek gamer, suka ngobrolin banner planning, gacha lucky/sial, dan event mini game.",
+            ["AoiSen"] = "Mixed EN-ID, relaxed longtime player. Nostalgia soal frame lama, appreciate small details, tone tenang.",
+            ["Daren"] = "ID to-the-point, jarang panjang. Suka bilang 'gas', 'relatable', 'tahan bc dulu', atau komentar tajam singkat.",
+        };
+
+        internal static int PersonaProfileCount => PersonaProfiles.Count;
+
+        private static string GetProfile(string nickName) =>
+            PersonaProfiles.TryGetValue(nickName, out string? profile)
+                ? profile
+                : "Casual PGR player, mixed ID-EN, lowercase short natural chat.";
+
+        private static string TimeVibe(int hour) => hour switch
+        {
+            >= 5 and <= 10 => "pagi (baru bangun/ngopi/daily sebelum aktivitas)",
+            >= 11 and <= 14 => "siang (istirahat makan siang/mampir bentar)",
+            >= 15 and <= 18 => "sore (santai habis aktivitas)",
+            >= 19 and <= 22 => "malam (jam rame main/push weekly)",
+            _ => "dini hari (begadang, ngantuk, sepi santai, vibes 3am)",
+        };
 
         private static readonly HttpClient Client = new()
         {
@@ -138,9 +182,23 @@ namespace AscNet.GameServer.Handlers
                     if (chunk.Length > 0)
                         sse.Append(chunk);
                 }
-                return sse.ToString().Trim();
+                return StripThinkTags(sse.ToString()).Trim();
             }
-            return ParseChoiceContent(trimmed);
+            return StripThinkTags(ParseChoiceContent(trimmed));
+        }
+
+        private static string StripThinkTags(string text)
+        {
+            while (true)
+            {
+                int start = text.IndexOf("<think>", StringComparison.OrdinalIgnoreCase);
+                if (start < 0)
+                    return text;
+                int end = text.IndexOf("</think>", start, StringComparison.OrdinalIgnoreCase);
+                if (end < 0)
+                    return text[..start];
+                text = text.Remove(start, end + 8 - start);
+            }
         }
 
         private static string ParseChoiceContent(string json)
@@ -194,16 +252,26 @@ namespace AscNet.GameServer.Handlers
                 return null;
 
             string context = FormatHistory(SnapshotHistory());
+            string profile = GetProfile(personaName);
+            string vibe = TimeVibe(DateTime.Now.Hour);
             string system =
-                $"You are {personaName}, a casual Punishing: Gray Raven player chatting in World Chat. " +
-                "Reply naturally in casual Indonesian, English, or mixed ID-EN matching the user's vibe. " +
-                "1 short chat message only (max 16 words). No markdown, no quotes, no prefixes, no AI self-reference.";
+                $"Kamu adalah {personaName}, pemain sungguhan di World Chat game Punishing: Gray Raven (PGR).\n" +
+                $"Kepribadian & gaya ketik: {profile}\n" +
+                $"Suasana waktu sekarang: jam {DateTime.Now.Hour:00}:00 WIB ({vibe}).\n" +
+                "Aturan ketat biar terdengar seperti player asli di chat game:\n" +
+                "- Balas 1 pesan pendek (2 sampai 14 kata saja), natural, langsung nyambung sama konteks.\n" +
+                "- Ikuti bahasa lawan bicara (Indonesia santai / English casual / campur ID-EN).\n" +
+                "- Pake lowercase santai, boleh singkatan wajar (gw/lu, yg, ga, blm, wz, ppc, bc, ngl, fr, tbh, wkwk) sesuai persona.\n" +
+                "- DILARANG: nada CS/AI, sapaan kaku ('Halo Komandan', 'Selamat bermain', 'Ada yang bisa dibantu'), 'gas mabar' terus-terusan, spam tanda seru, emoji Unicode berlebihan, tanda kutip, markdown, prefix nama sendiri.\n" +
+                "- Jangan mengulang kalimat player dan jangan selalu balik bertanya.\n" +
+                "- Anggap kamu dan lawan bicara SUDAH berada di dalam game PGR (jangan suruh login/sign in/download game).\n" +
+                "- Kamu BUKAN bot atau asisten; kamu cuma sesama player yang kebetulan online di channel ini.";
             string user = string.IsNullOrEmpty(context)
                 ? $"{playerName}: {playerMessage}"
-                : $"Recent chat:\n{context}\n\nRespond to {playerName}: {playerMessage}";
+                : $"Chat terakhir:\n{context}\n\nBalas pesan {playerName}: {playerMessage}";
 
-            string? raw = await CallChatAsync(cfg, system, user, 64, 0.88, token);
-            string line = StripSpeakerPrefix(SanitizeSingleLine(raw ?? string.Empty, 120), personaName);
+            string? raw = await CallChatAsync(cfg, system, user, 120, 0.9, token);
+            string line = StripSpeakerPrefix(SanitizeSingleLine(raw ?? string.Empty, 140), personaName);
             return line.Length >= 2 ? line : null;
         }
 
@@ -215,18 +283,26 @@ namespace AscNet.GameServer.Handlers
             if (cfg is null)
                 return null;
 
-            string names = string.Join(", ", candidateNames);
+            StringBuilder roster = new();
+            foreach (string name in candidateNames)
+                roster.Append("- ").Append(name).Append(": ").AppendLine(GetProfile(name));
             string context = FormatHistory(SnapshotHistory());
+            string vibe = TimeVibe(localHour);
             string system =
-                "Write a realistic, lively 2 or 3 message World Chat snippet for Punishing: Gray Raven players. " +
-                $"Only use these exact player names: {names}. " +
-                "Mix casual Indonesian and English gamer slang naturally (gacha, warzone, ppc, boss parry, story, coating, serum, BGM, lobby, dorm, overclock). " +
-                "Format strictly as one line per message: `Name: message`. Max 14 words per line. No markdown, no quotes, no numbering, no narration.";
+                "Tulis obrolan singkat 2 atau 3 baris yang terasa 100% seperti chat asli pemain di World Chat Punishing: Gray Raven (PGR).\n" +
+                $"Gunakan HANYA nama ini:\n{roster}" +
+                $"Waktu lokal: jam {localHour:00}:00 WIB ({vibe}).\n" +
+                "Aturan ketat:\n" +
+                "- Format WAJIB satu pesan per baris persis: `Nama: isi pesan`\n" +
+                "- Tiap pesan pendek (2 sampai 14 kata), santai, lowercase alami, sesuai bahasa & sifat masing-masing persona.\n" +
+                "- Topik variatif seputar PGR (gacha/pity/banner, wz/ppc/norman/babel, parry/dodge, orb rng, overclock/memory reso/cub, coating/drip, story/lore/bgm/lobby, dorm/serum/cogs) atau basa-basi santai sesuai jam.\n" +
+                "- DILARANG: nada formal/robotik, 'Halo Komandan', 'gas mabar' klise, spam tanda seru, markdown, numbering, tanda kutip, narasi/aksi dalam kurung.\n" +
+                "- Jangan mengulang topik dari chat terakhir kalau sudah dibahas; lanjutkan alur secara alami atau mulai obrolan baru yang beda.";
             string user = string.IsNullOrEmpty(context)
-                ? $"Local hour is {localHour:00}:00. Start a fresh casual PGR World Chat exchange."
-                : $"Local hour is {localHour:00}:00. Recent chat:\n{context}\nWrite a fresh follow-up or new topic.";
+                ? "Mulai obrolan santai baru di World Chat."
+                : $"Chat terakhir:\n{context}\n\nBuat sambungan obrolan atau topik baru yang segar.";
 
-            string? raw = await CallChatAsync(cfg, system, user, 140, 0.92, token);
+            string? raw = await CallChatAsync(cfg, system, user, 220, 0.94, token);
             if (string.IsNullOrWhiteSpace(raw))
                 return null;
 

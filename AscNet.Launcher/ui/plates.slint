@@ -82,6 +82,11 @@ export component SettingsPlate inherits PlateFrame {
                         detail: @tr("Keeps your data. Takes effect the next time you press Play.");
                         Toggle { on: S.use-running-mongo; label: @tr("Use the MongoDB already running on this computer"); toggled(on) => { S.use-running-mongo-toggled(on); } }
                     }
+                    if S.ai-chat-available : SettingRow {
+                        title: @tr("AI World Chat");
+                        detail: @tr("Uses your local chat endpoint for dynamic World Chat. Takes effect on next Play.");
+                        Toggle { on: S.ai-chat-on; label: @tr("AI World Chat"); toggled(on) => { S.ai-chat-toggled(on); } }
+                    }
                     SettingRow {
                         title: @tr("Set up again");
                         detail: @tr("Rebuilds the local server and the patch.");

@@ -962,10 +962,12 @@ impl LocalRuntime {
         build: &LocalBuild,
         use_running_mongo: bool,
         p2p_online: bool,
+        ai_chat: bool,
         progress: &mut dyn FnMut(&str),
     ) -> Result<Self> {
         #[cfg(target_os = "macos")]
         {
+            let _ = ai_chat;
             let operation = operation_lock()?;
             let root = root()?;
             validate_build(&root, build)?;
@@ -976,7 +978,7 @@ impl LocalRuntime {
         }
         #[cfg(not(any(windows, target_os = "macos")))]
         {
-            let _ = (build, use_running_mongo, p2p_online, progress);
+            let _ = (build, use_running_mongo, p2p_online, ai_chat, progress);
             bail!("the local runtime is supported on Windows and macOS only");
         }
         #[cfg(windows)]
@@ -1046,6 +1048,8 @@ impl LocalRuntime {
             progress("Starting AscNet server");
             let origin = format!("http://127.0.0.1:{}", build.sdk_port);
             let server_log = RotatingLog::open(root.join("logs/server.log"), BACKEND_LOG_LIMIT)?;
+            let ai_cfg = root.join("chatbot_ai.local.json");
+            let ai_enabled = ai_chat && ai_cfg.is_file();
             let mut server = OwnedChild(
                 Command::new(&build.dotnet)
                     .arg(build.server_directory.join("AscNet.dll"))
@@ -1056,6 +1060,8 @@ impl LocalRuntime {
                     .env("ASCNET_GAME_BIND_ADDRESS", "127.0.0.1")
                     .env("ASCNET_MANAGED_STDIN", "1")
                     .env("ASCNET_P2P_ENABLED", if p2p_online { "1" } else { "0" })
+                    .env("ASCNET_AI_CHAT", if ai_enabled { "1" } else { "0" })
+                    .env("ASCNET_AI_CHAT_CONFIG", &ai_cfg)
                     .stdin(Stdio::piped())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())

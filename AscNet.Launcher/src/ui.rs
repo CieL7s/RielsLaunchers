@@ -237,6 +237,7 @@ fn bind(app: &App, controller: &Shared) {
     s.on_restore_files(act!(|c| c.restore()));
     s.on_music_toggled(act!(|c, on: bool| c.set_music(on)));
     s.on_use_running_mongo_toggled(act!(|c, on: bool| c.set_use_running_mongo(on)));
+    s.on_ai_chat_toggled(act!(|c, on: bool| c.set_ai_chat(on)));
     s.on_p2p_mode_changed(act!(|c, online: bool| c.set_p2p_online(online)));
     s.on_mods_toggled(act!(|c, on: bool| c.set_mods_enabled(on)));
     s.on_mod_toggled(act!(|c, row: i32, on: bool| c.set_mod(row as usize, on)));
@@ -440,6 +441,8 @@ fn render(weak: &Weak<App>, controller: &Shared) {
         s.set_can_change_server_folder(settings.can_change_server_folder);
         s.set_music_on(settings.music_on);
         s.set_use_running_mongo(settings.use_running_mongo);
+        s.set_ai_chat_available(settings.ai_chat_available);
+        s.set_ai_chat_on(settings.ai_chat_on);
         s.set_can_check(settings.can_check);
         s.set_can_setup(settings.can_setup);
         s.set_can_restore(settings.can_restore);
@@ -1145,6 +1148,8 @@ mod tests {
         s.set_can_setup(true);
         s.set_can_restore(true);
         s.set_use_running_mongo(true);
+        s.set_ai_chat_available(false);
+        s.set_ai_chat_on(false);
         s.set_music_on(true);
         s.set_mods_on(false);
         s.set_mods_editable(true);

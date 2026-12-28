@@ -62,7 +62,7 @@ namespace AscNet.GameServer.Commands
                 {
                     (int min, int max) = WorldChatBot.GetIntervalRange();
                     throw new CommandMessageCallbackException(
-                        $"Simulated World Chat is {(WorldChatBot.Enabled ? "ON" : "OFF")} | pace: {WorldChatBot.Pace} ({min}-{max}s) | {WorldChatBot.Personas.Length} handles, {WorldChatBot.SafeEmojiCount} stamps, EN/ID mixed, offline only.");
+                        $"Simulated World Chat is {(WorldChatBot.Enabled ? "ON" : "OFF")} | {WorldChatBotAi.StatusLabel} | pace: {WorldChatBot.Pace} ({min}-{max}s) | {WorldChatBot.Personas.Length} handles, {WorldChatBot.SafeEmojiCount} stamps.");
                 }
             }
         }

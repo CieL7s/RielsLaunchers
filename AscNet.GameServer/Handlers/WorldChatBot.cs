@@ -529,6 +529,7 @@ namespace AscNet.GameServer.Handlers
         internal static void ResetForTests()
         {
             Stop();
+            WorldChatBotAi.ResetForTests();
             lock (StateLock)
             {
                 RecentPersonas.Clear();
@@ -752,6 +753,9 @@ namespace AscNet.GameServer.Handlers
             if (msgType is not (ChatMsgType.Normal or ChatMsgType.Emoji))
                 return;
 
+            if (msgType == ChatMsgType.Normal && !string.IsNullOrWhiteSpace(content))
+                WorldChatBotAi.RecordLine("Player", content);
+
             _ = Task.Run(async () =>
             {
                 try
@@ -759,7 +763,23 @@ namespace AscNet.GameServer.Handlers
                     await Task.Delay(TimeSpan.FromSeconds(Random.Shared.Next(2, 5)), token.Value);
                     if (!_enabled || token.Value.IsCancellationRequested)
                         return;
-                    NotifyChatMessage reply = BuildReplyMessage(content, msgType);
+                    NotifyChatMessage reply;
+                    if (msgType == ChatMsgType.Normal && !string.IsNullOrWhiteSpace(content) && WorldChatBotAi.IsEnabled)
+                    {
+                        Persona persona;
+                        lock (StateLock)
+                            persona = PickPersonaLocked(Random.Shared);
+                        string? aiText = await WorldChatBotAi.GenerateReplyAsync(persona.NickName, "Player", content, token.Value);
+                        reply = aiText is not null
+                            ? CreateTextPacket(persona, aiText)
+                            : BuildReplyMessage(content, msgType);
+                    }
+                    else
+                    {
+                        reply = BuildReplyMessage(content, msgType);
+                    }
+                    if (reply.MsgType == ChatMsgType.Normal && !string.IsNullOrWhiteSpace(reply.Content))
+                        WorldChatBotAi.RecordLine(reply.NickName, reply.Content);
                     ChatModule.PublishBotWorldChat(channelId, reply);
                     if (msgType == ChatMsgType.Normal && Random.Shared.Next(100) < 30)
                     {
@@ -799,6 +819,8 @@ namespace AscNet.GameServer.Handlers
                 return null;
 
             NotifyChatMessage message = BuildSoloMessage(rng);
+            if (!string.IsNullOrWhiteSpace(message.Content))
+                WorldChatBotAi.RecordLine(message.NickName, message.Content);
             foreach (int ch in channels)
                 ChatModule.PublishBotWorldChat(ch, message);
             return message;
@@ -848,9 +870,65 @@ namespace AscNet.GameServer.Handlers
                 NotifyChatMessage message = step.EmojiId > 0
                     ? CreateEmojiPacket(persona, step.EmojiId)
                     : CreateTextPacket(persona, step.Text ?? string.Empty);
+                if (step.EmojiId == 0 && !string.IsNullOrWhiteSpace(message.Content))
+                    WorldChatBotAi.RecordLine(message.NickName, message.Content);
                 foreach (int ch in channels)
                     ChatModule.PublishBotWorldChat(ch, message);
             }
+        }
+
+        private static async Task<bool> SendAiBanterAsync(CancellationToken token)
+        {
+            if (!WorldChatBotAi.IsEnabled)
+                return false;
+            List<int> channels = ChatModule.GetActiveWorldChannels();
+            if (channels.Count == 0)
+                return false;
+
+            Persona[] picked = new Persona[3];
+            lock (StateLock)
+            {
+                for (int i = 0; i < picked.Length; i++)
+                    picked[i] = PickPersonaLocked(Random.Shared);
+            }
+            Dictionary<string, Persona> byName = new(StringComparer.OrdinalIgnoreCase);
+            foreach (Persona p in picked)
+                byName.TryAdd(p.NickName, p);
+
+            List<(string Nick, string Text)>? lines = await WorldChatBotAi.GenerateBanterAsync(
+                byName.Keys.ToArray(), DateTime.Now.Hour, token);
+            if (lines is null || lines.Count == 0)
+                return false;
+
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (i > 0)
+                    await Task.Delay(TimeSpan.FromSeconds(Random.Shared.Next(2, 5)), token);
+                if (!_enabled || token.IsCancellationRequested)
+                    return true;
+                (string nick, string text) = lines[i];
+                if (!byName.TryGetValue(nick, out Persona? persona))
+                    continue;
+                NotifyChatMessage msg = CreateTextPacket(persona, text);
+                WorldChatBotAi.RecordLine(msg.NickName, msg.Content ?? string.Empty);
+                foreach (int ch in channels)
+                    ChatModule.PublishBotWorldChat(ch, msg);
+            }
+            if (Random.Shared.Next(100) < 25)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(Random.Shared.Next(2, 4)), token);
+                if (_enabled && !token.IsCancellationRequested)
+                {
+                    Persona last = picked[Random.Shared.Next(picked.Length)];
+                    int emojiId;
+                    lock (StateLock)
+                        emojiId = PickEmojiLocked(Random.Shared);
+                    NotifyChatMessage stamp = CreateEmojiPacket(last, emojiId);
+                    foreach (int ch in channels)
+                        ChatModule.PublishBotWorldChat(ch, stamp);
+                }
+            }
+            return true;
         }
 
         private static async Task RunLoopAsync(CancellationToken token)
@@ -871,19 +949,25 @@ namespace AscNet.GameServer.Handlers
                 {
                     if (_enabled)
                     {
-                        int roll = Random.Shared.Next(100);
-                        if (roll < 42)
-                            await SendConversationAsync(token);
-                        else if (roll < 62)
-                            SendEmojiOnce();
-                        else
+                        bool sentAi = false;
+                        if (WorldChatBotAi.IsEnabled && Random.Shared.Next(100) < 60)
+                            sentAi = await SendAiBanterAsync(token);
+                        if (!sentAi)
                         {
-                            SendOnce();
-                            if (Random.Shared.Next(100) < 22)
+                            int roll = Random.Shared.Next(100);
+                            if (roll < 42)
+                                await SendConversationAsync(token);
+                            else if (roll < 62)
+                                SendEmojiOnce();
+                            else
                             {
-                                await Task.Delay(TimeSpan.FromSeconds(Random.Shared.Next(2, 4)), token);
-                                if (_enabled && !token.IsCancellationRequested)
-                                    SendEmojiOnce();
+                                SendOnce();
+                                if (Random.Shared.Next(100) < 22)
+                                {
+                                    await Task.Delay(TimeSpan.FromSeconds(Random.Shared.Next(2, 4)), token);
+                                    if (_enabled && !token.IsCancellationRequested)
+                                        SendEmojiOnce();
+                                }
                             }
                         }
                     }

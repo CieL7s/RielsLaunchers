@@ -124,6 +124,17 @@ internal partial class Program
             AssertEqual(3, replay.Count, "history contains text, emoji, and second text");
             AssertEqual(true, replay.Any(m => m.MsgType == ChatMsgType.Emoji), "history preserves emoji message");
             AssertEqual(true, replay.All(m => m.SenderId >= 88_101), "history preserves synthetic SenderIds");
+
+            AssertEqual(false, WorldChatBotAi.IsEnabled, "AI backend stays off without ASCNET_AI_CHAT=1");
+            AssertEqual(
+                "halo juga!",
+                WorldChatBotAi.ExtractContent("{\"choices\":[{\"message\":{\"content\":\"halo juga!\"}}]}data: [DONE]"),
+                "ExtractContent strips trailing SSE DONE marker");
+            AssertEqual(
+                "gas wz",
+                WorldChatBotAi.ExtractContent("data: {\"choices\":[{\"delta\":{\"content\":\"gas \"}}]}\ndata: {\"choices\":[{\"delta\":{\"content\":\"wz\"}}]}\ndata: [DONE]"),
+                "ExtractContent joins SSE delta chunks");
+            AssertEqual("clean text", WorldChatBotAi.SanitizeSingleLine("  \"**clean\ntext**\"  "), "SanitizeSingleLine cleans markdown and quotes");
         }
         finally
         {

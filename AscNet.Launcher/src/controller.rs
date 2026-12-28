@@ -88,6 +88,9 @@ struct Settings {
     /// Online (P2P) mode: when true, Play auto-spawns `ascnet-p2p` and enables the P2P bridge on the local server.
     #[serde(default)]
     p2p_online: bool,
+    /// Opt-in local AI World Chat toggle; shown only when `chatbot_ai.local.json` exists under the local root.
+    #[serde(default, skip_serializing_if = "is_false")]
+    ai_chat_enabled: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -104,6 +107,7 @@ impl Default for Settings {
             use_running_mongo: true,
             local_root: None,
             p2p_online: false,
+            ai_chat_enabled: false,
         }
     }
 }
@@ -571,6 +575,8 @@ pub struct SettingsView {
     pub can_change_server_folder: bool,
     pub music_on: bool,
     pub use_running_mongo: bool,
+    pub ai_chat_available: bool,
+    pub ai_chat_on: bool,
     pub can_check: bool,
     pub can_setup: bool,
     pub can_restore: bool,
@@ -1262,6 +1268,12 @@ impl Controller {
         self.save();
     }
 
+    /// Saved only; Play passes `ASCNET_AI_CHAT` when it starts the backend.
+    pub fn set_ai_chat(&mut self, on: bool) {
+        self.settings.ai_chat_enabled = on;
+        self.save();
+    }
+
     /// Switches between Offline (solo) and Online (P2P) play on Home. Locked while the server is running.
     pub fn set_p2p_online(&mut self, online: bool) {
         if self.busy.is_some() || self.service.is_running() || self.service.is_stopping() {
@@ -1514,7 +1526,7 @@ impl Controller {
                     let sync_handle = s.spawn(move || {
                         patch_sync::sync_game(sync_game_path, region, cancel, wake, &sync_events);
                     });
-                    let runtime_res = LocalRuntime::start(&build, settings.use_running_mongo, settings.p2p_online, &mut |msg| {
+                    let runtime_res = LocalRuntime::start(&build, settings.use_running_mongo, settings.p2p_online, settings.ai_chat_enabled, &mut |msg| {
                         let _ = events.send(Event::Progress(msg.to_owned()));
                     });
                     let _ = sync_handle.join();
@@ -1905,6 +1917,8 @@ impl Controller {
                 can_change_server_folder: self.busy.is_none() && !services,
                 music_on: !self.settings.music_muted,
                 use_running_mongo: self.settings.use_running_mongo,
+                ai_chat_available: local::root().is_ok_and(|p| p.join("chatbot_ai.local.json").is_file()),
+                ai_chat_on: self.settings.ai_chat_enabled,
                 can_check: self.busy.is_none(),
                 can_setup: self.busy.is_none() && !services && selected,
                 can_restore: self.busy.is_none() && !self.service.is_stopping() && selected,

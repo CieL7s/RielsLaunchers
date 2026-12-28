@@ -115,6 +115,8 @@ export global S {
     in property <bool> can-change-server-folder: true;
     in property <bool> music-on: true;
     in property <bool> use-running-mongo: true;
+    in property <bool> ai-chat-available: false;
+    in property <bool> ai-chat-on: false;
     in property <bool> can-check: true;
     in property <bool> can-setup: true;
     in property <bool> can-restore: true;
@@ -134,6 +136,7 @@ export global S {
     callback restore-files();
     callback music-toggled(bool);
     callback use-running-mongo-toggled(bool);
+    callback ai-chat-toggled(bool);
     callback mods-toggled(bool);
     callback mod-toggled(int, bool);
 

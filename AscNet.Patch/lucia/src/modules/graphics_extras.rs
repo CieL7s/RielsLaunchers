@@ -110,25 +110,48 @@ impl Fps {
         };
         let read = || (il.call_get_int(calls.get_rate), calls.vsync.and_then(|(get, _)| il.call_get_int(get)));
         if let Some(fps) = want {
-            let (rate, vsync) = read();
+            let (mut rate, mut vsync) = read();
             let before = self.game;
-            if let Some(rate) = rate.filter(|&r| self.written.map_or(true, |w| r != w.0)) {
-                self.game.0 = Some(rate);
+            if let Some(r) = rate.filter(|&r| self.written.map_or(true, |w| r != w.0)) {
+                self.game.0 = Some(r);
             }
-            if let Some(vsync) = vsync.filter(|&v| self.written.map_or(true, |w| v != w.1)) {
-                self.game.1 = Some(vsync);
+            if let Some(v) = vsync.filter(|&v| self.written.map_or(true, |w| v != w.1)) {
+                self.game.1 = Some(v);
             }
             if self.game != before {
                 il2cpp::ok("FPS unlock", &format!("targetFrameRate={fps}, vSyncCount=0; the game's own values are targetFrameRate={}, vSyncCount={}", show(self.game.0), show(self.game.1)));
             }
-            let rate_ok = rate == Some(fps) || (il.call_set_int(calls.set_rate, fps) && il.call_get_int(calls.get_rate) == Some(fps));
-            let vsync_ok = calls.vsync.map_or(true, |(get, set)| vsync == Some(0) || (il.call_set_int(set, 0) && il.call_get_int(get) == Some(0)));
+            let rate_ok = if rate == Some(fps) {
+                true
+            } else if il.call_set_int(calls.set_rate, fps) {
+                rate = il.call_get_int(calls.get_rate);
+                rate == Some(fps)
+            } else {
+                false
+            };
+            let vsync_ok = match calls.vsync {
+                None => true,
+                Some((get, set)) if vsync == Some(0) => {
+                    let _ = get;
+                    let _ = set;
+                    true
+                }
+                Some((get, set)) => {
+                    if il.call_set_int(set, 0) {
+                        vsync = il.call_get_int(get);
+                        vsync == Some(0)
+                    } else {
+                        false
+                    }
+                }
+            };
             self.written = Some((fps, 0));
             note(&mut self.state, rate_ok && vsync_ok, "apply FPS unlock", &format!("targetFrameRate={fps}, vSyncCount=0 held every 0.5 s"),
                 "a call threw a managed exception or the value read back differently", FPS_UNAFFECTED);
             if !(rate_ok && vsync_ok) {
                 errors.push(("fps".into(), "could not set Application.targetFrameRate / QualitySettings.vSyncCount (see the log)".into()));
             }
+            return (rate, vsync);
         } else if self.written.take().is_some() {
             let rate_ok = self.game.0.map_or(true, |rate| il.call_set_int(calls.set_rate, rate));
             let vsync_ok = match (self.game.1, calls.vsync) {
@@ -304,4 +327,205 @@ unsafe fn read_param(il: &Il2cpp, field: *mut c_void) -> PlayerSelfDither {
     let mut value = OPAQUE;
     (il.static_get)(field, (&mut value as *mut PlayerSelfDither).cast());
     value
+}
+
+#[derive(Clone, Copy)]
+struct IntProp {
+    get: *mut c_void,
+    set: *mut c_void,
+}
+
+#[derive(Default)]
+struct HeldInt {
+    prop: Option<IntProp>,
+    game: Option<i32>,
+    written: Option<i32>,
+}
+
+impl HeldInt {
+    unsafe fn hold(&mut self, il: &Il2cpp, label: &str, target: Option<i32>, at_least: bool) -> Option<&'static str> {
+        let Some(prop) = self.prop else { return None };
+        if let Some(want) = target {
+            let current = il.call_get_int(prop.get)?;
+            let desired = if at_least { current.max(want) } else { want };
+            if self.written.map_or(true, |w| current != w) && current != desired {
+                self.game = Some(current);
+                il2cpp::ok(label, &format!("{current} -> {desired} (game default recorded)"));
+            }
+            if current != desired {
+                if !il.call_set_int(prop.set, desired) {
+                    return Some("managed exception");
+                }
+                self.written = Some(desired);
+            } else if self.written.is_none() {
+                self.game.get_or_insert(current);
+                self.written = Some(desired);
+            }
+        } else if self.written.take().is_some() {
+            if let Some(orig) = self.game.take() {
+                if il.call_set_int(prop.set, orig) {
+                    il2cpp::ok(label, &format!("restored {orig}"));
+                }
+            }
+        }
+        None
+    }
+}
+
+unsafe fn find_int_prop(il: &Il2cpp, class: *mut c_void, class_name: &str, getter: &str, setter: &str, param_types: &[&str]) -> Option<IntProp> {
+    let get = il.static_method(class, class_name, getter, &[]).ok()?;
+    for param in param_types {
+        if let Ok(set) = il.static_method(class, class_name, setter, &[param]) {
+            return Some(IntProp { get, set });
+        }
+    }
+    None
+}
+
+unsafe fn find_bool_prop(il: &Il2cpp, class: *mut c_void, class_name: &str, getter: &str, setter: &str) -> Option<IntProp> {
+    let get = il.static_method(class, class_name, getter, &[]).ok()?;
+    let set = il.static_method(class, class_name, setter, &["System.Boolean"]).ok()?;
+    Some(IntProp { get, set })
+}
+
+/// Optional zero-visual-loss Unity engine knobs: `aniso` and `fastload`.
+pub(super) struct EngineTune {
+    aniso: HeldInt,
+    bg_prio: HeldInt,
+    upload_slice: HeldInt,
+    upload_buf: HeldInt,
+    upload_persist: Option<IntProp>,
+    persist_game: Option<bool>,
+    persist_written: bool,
+    aniso_err: Option<bool>,
+    fastload_err: Option<bool>,
+}
+
+impl EngineTune {
+    pub(super) unsafe fn new(il: &Il2cpp, assemblies: &[*mut c_void]) -> Self {
+        let mut tune = Self {
+            aniso: HeldInt::default(),
+            bg_prio: HeldInt::default(),
+            upload_slice: HeldInt::default(),
+            upload_buf: HeldInt::default(),
+            upload_persist: None,
+            persist_game: None,
+            persist_written: false,
+            aniso_err: None,
+            fastload_err: None,
+        };
+        if let Some((q, _)) = il.find_class(assemblies, UNITY, "QualitySettings") {
+            (il.class_init)(q);
+            tune.aniso.prop = find_int_prop(il, q, "QualitySettings", "get_anisotropicFiltering", "set_anisotropicFiltering", &["UnityEngine.AnisotropicFiltering", "System.Int32"]);
+            tune.upload_slice.prop = find_int_prop(il, q, "QualitySettings", "get_asyncUploadTimeSlice", "set_asyncUploadTimeSlice", &["System.Int32"]);
+            tune.upload_buf.prop = find_int_prop(il, q, "QualitySettings", "get_asyncUploadBufferSize", "set_asyncUploadBufferSize", &["System.Int32"]);
+            tune.upload_persist = find_bool_prop(il, q, "QualitySettings", "get_asyncUploadPersistentBuffer", "set_asyncUploadPersistentBuffer");
+        }
+        if let Some((app, _)) = il.find_class(assemblies, UNITY, "Application") {
+            (il.class_init)(app);
+            tune.bg_prio.prop = find_int_prop(il, app, "Application", "get_backgroundLoadingPriority", "set_backgroundLoadingPriority", &["UnityEngine.ThreadPriority", "System.Int32"]);
+        }
+        let mut found = Vec::new();
+        if tune.aniso.prop.is_some() { found.push("anisotropicFiltering"); }
+        if tune.bg_prio.prop.is_some() { found.push("backgroundLoadingPriority"); }
+        if tune.upload_slice.prop.is_some() { found.push("asyncUploadTimeSlice"); }
+        if tune.upload_buf.prop.is_some() { found.push("asyncUploadBufferSize"); }
+        if tune.upload_persist.is_some() { found.push("asyncUploadPersistentBuffer"); }
+        il2cpp::ok("engine tune lookups", &if found.is_empty() { "none available".into() } else { found.join(", ") });
+        tune
+    }
+
+    pub(super) unsafe fn update(&mut self, il: &Il2cpp, aniso: Option<i32>, fastload: bool, errors: &mut Vec<(String, String)>) {
+        if aniso.is_some() && self.aniso.prop.is_none() {
+            note(&mut self.aniso_err, false, "aniso", "", "QualitySettings.anisotropicFiltering not available in this build", "aniso is unchanged");
+            errors.push(("aniso".into(), "anisotropicFiltering unavailable".into()));
+        } else if let Some(err) = self.aniso.hold(il, "aniso", aniso, false) {
+            note(&mut self.aniso_err, false, "aniso", "", err, "aniso is unchanged");
+            errors.push(("aniso".into(), err.into()));
+        }
+        if fastload {
+            let any = self.bg_prio.prop.is_some() || self.upload_slice.prop.is_some() || self.upload_buf.prop.is_some() || self.upload_persist.is_some();
+            if !any {
+                note(&mut self.fastload_err, false, "fastload", "", "no async upload or backgroundLoadingPriority setters found", "fastload is unavailable");
+                errors.push(("fastload".into(), "fastload setters unavailable".into()));
+                return;
+            }
+            let _ = self.bg_prio.hold(il, "fastload backgroundLoadingPriority", Some(4), true);
+            let _ = self.upload_slice.hold(il, "fastload asyncUploadTimeSlice", Some(4), true);
+            let _ = self.upload_buf.hold(il, "fastload asyncUploadBufferSize", Some(64), true);
+            if let Some(prop) = self.upload_persist {
+                if let Some(cur) = il.call_get_bool(prop.get) {
+                    if !self.persist_written && !cur {
+                        self.persist_game = Some(cur);
+                        let mut flag = 1u8;
+                        let mut args = [(&mut flag as *mut u8).cast::<c_void>()];
+                        let mut ex = std::ptr::null_mut();
+                        (il.invoke)(prop.set, std::ptr::null_mut(), args.as_mut_ptr(), &mut ex);
+                        if ex.is_null() {
+                            self.persist_written = true;
+                            il2cpp::ok("fastload asyncUploadPersistentBuffer", "false -> true");
+                        }
+                    }
+                }
+            }
+        } else {
+            let _ = self.bg_prio.hold(il, "fastload backgroundLoadingPriority", None, true);
+            let _ = self.upload_slice.hold(il, "fastload asyncUploadTimeSlice", None, true);
+            let _ = self.upload_buf.hold(il, "fastload asyncUploadBufferSize", None, true);
+            if self.persist_written {
+                self.persist_written = false;
+                if let (Some(prop), Some(orig)) = (self.upload_persist, self.persist_game.take()) {
+                    let mut flag = u8::from(orig);
+                    let mut args = [(&mut flag as *mut u8).cast::<c_void>()];
+                    let mut ex = std::ptr::null_mut();
+                    (il.invoke)(prop.set, std::ptr::null_mut(), args.as_mut_ptr(), &mut ex);
+                    if ex.is_null() {
+                        il2cpp::ok("fastload asyncUploadPersistentBuffer", &format!("restored {orig}"));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Optional `System.GC` counters polled on the worker only while `framestats` is active.
+pub(super) struct GcStats {
+    collection_count: Option<*mut c_void>,
+    total_memory: Option<*mut c_void>,
+}
+
+impl GcStats {
+    pub(super) unsafe fn new(il: &Il2cpp, assemblies: &[*mut c_void]) -> Self {
+        let Some((gc, _)) = il.find_class(assemblies, "System", "GC") else {
+            return Self { collection_count: None, total_memory: None };
+        };
+        let collection_count = il.static_method(gc, "GC", "CollectionCount", &["System.Int32"]).ok();
+        let total_memory = il.static_method(gc, "GC", "GetTotalMemory", &["System.Boolean"]).ok();
+        if collection_count.is_some() || total_memory.is_some() {
+            il2cpp::ok("GC telemetry", &format!("CollectionCount={}, GetTotalMemory={}", collection_count.is_some(), total_memory.is_some()));
+        }
+        Self { collection_count, total_memory }
+    }
+
+    pub(super) unsafe fn update(&self, il: &Il2cpp, enabled: bool) {
+        if !enabled {
+            super::graphics_live::set_gc_snapshot(-1, -1, -1, -1);
+            return;
+        }
+        let cc = |mut gen: i32| -> i32 {
+            let Some(m) = self.collection_count else { return -1 };
+            let mut args = [(&mut gen as *mut i32).cast::<c_void>()];
+            let mut ex = std::ptr::null_mut();
+            let boxed = (il.invoke)(m, std::ptr::null_mut(), args.as_mut_ptr(), &mut ex);
+            if ex.is_null() && !boxed.is_null() { *((il.unbox)(boxed) as *const i32) } else { -1 }
+        };
+        let mem_kb = self.total_memory.map_or(-1, |m| {
+            let mut force = 0u8;
+            let mut args = [(&mut force as *mut u8).cast::<c_void>()];
+            let mut ex = std::ptr::null_mut();
+            let boxed = (il.invoke)(m, std::ptr::null_mut(), args.as_mut_ptr(), &mut ex);
+            if ex.is_null() && !boxed.is_null() { (*((il.unbox)(boxed) as *const i64)) / 1024 } else { -1 }
+        });
+        super::graphics_live::set_gc_snapshot(cc(0), cc(1), cc(2), mem_kb);
+    }
 }

@@ -91,6 +91,7 @@ static INBOX_LEN: AtomicUsize = AtomicUsize::new(0);
 static OUTCOMES: Mutex<Vec<Outcome>> = Mutex::new(Vec::new());
 static SEQ: AtomicU64 = AtomicU64::new(0);
 static CONSOLE_SEQ: AtomicU64 = AtomicU64::new(0);
+static CONSOLE_DONE_SEQ: AtomicU64 = AtomicU64::new(0);
 static BRIDGE_ERROR: Mutex<Option<String>> = Mutex::new(None);
 
 /// Overlay-facing APIs only touch Rust state; Lua executes in the main-thread detour.
@@ -103,6 +104,7 @@ pub(super) fn queue_console(source: &str) -> u64 {
         let mut outcomes = OUTCOMES.lock().unwrap_or_else(PoisonError::into_inner);
         outcomes.retain(|outcome| outcome.name != "console");
         outcomes.push(Outcome { name: "console".into(), seq, result: Err(message) });
+        CONSOLE_DONE_SEQ.store(seq, Relaxed);
         ok("lua console", source.lines().next().unwrap_or_default());
         return seq;
     }
@@ -120,6 +122,10 @@ end)())
     inbox.push(Job { name: "console".into(), source, due: Instant::now(), console_seq: Some(seq), console_line });
     INBOX_LEN.store(inbox.len(), Relaxed);
     seq
+}
+
+pub(super) fn console_done_seq() -> u64 {
+    CONSOLE_DONE_SEQ.load(Relaxed)
 }
 
 pub(super) fn console_outcome() -> Option<(u64, Result<String, String>)> {
@@ -335,11 +341,18 @@ unsafe fn tick(ctx: &Ctx, local: &mut Local) {
 }
 
 fn publish(local: &mut Local, outcome: Outcome) {
+    let is_console = outcome.name == "console";
+    let seq = outcome.seq;
     match OUTCOMES.try_lock() {
-        Ok(mut outcomes) => match outcomes.iter_mut().find(|o| o.name == outcome.name) {
-            Some(existing) => *existing = outcome,
-            None => outcomes.push(outcome),
-        },
+        Ok(mut outcomes) => {
+            match outcomes.iter_mut().find(|o| o.name == outcome.name) {
+                Some(existing) => *existing = outcome,
+                None => outcomes.push(outcome),
+            }
+            if is_console {
+                CONSOLE_DONE_SEQ.store(seq, Relaxed);
+            }
+        }
         Err(_) => local.late.push(outcome),
     }
 }

@@ -1,16 +1,17 @@
 //! In-game Dear ImGui overlay (hudhook, D3D11 Present hook) over the shared `LIVE` state. It only edits
 //! `desired` and reads `catalogue`/`status`; applying is the graphics worker's job. Ctrl+Shift+G toggles.
-use std::collections::{HashMap, VecDeque};
+use std::{collections::{HashMap, VecDeque}, sync::atomic::Ordering::Relaxed};
 
 use hudhook::hooks::dx11::ImguiDx11Hooks;
 use hudhook::imgui::{Condition, Io, Key, ProgressBar, StyleColor, TreeNodeFlags, Ui, WindowFlags};
 use hudhook::windows::Win32::Foundation::HINSTANCE;
 use hudhook::{Hudhook, ImguiRenderLoop, MessageFilter};
 
-use super::graphics_live::{Desired, FieldInfo, FieldKind, Live, Status, LIVE};
+use super::graphics_live::{Desired, FieldInfo, FieldKind, Live, Status, DPS_COMPACT_ACTIVE, FRAMESTATS_ENABLED, LIVE, OVERLAY_ENABLED, OVERLAY_VISIBLE};
 use super::graphics_dps::DpsSnapshot;
 use super::graphics_lua;
 use super::graphics_params::{render, Override, CONFIG_FILE, DPS_SCALE_RANGE, FIGHT_FOV_RANGE, RENDER_SCALE_RANGE, UI_FOV_RANGE, UI_SCALE_RANGE};
+use super::graphics_perf::FrameTracker;
 use super::il2cpp;
 
 const RED: [f32; 4] = [1.0, 0.35, 0.35, 1.0];
@@ -43,6 +44,7 @@ struct Overlay {
     console_scroll: bool,
     /// Frames until swallowed key-ups are replayed after hiding (0 = nothing pending).
     release_in: u8,
+    perf: FrameTracker,
 }
 
 impl ImguiRenderLoop for Overlay {
@@ -51,21 +53,27 @@ impl ImguiRenderLoop for Overlay {
     }
 
     fn render(&mut self, ui: &mut Ui) {
-        self.poll_console();
+        self.perf.tick(FRAMESTATS_ENABLED.load(Relaxed));
         let was_visible = self.visible;
-        let io = ui.io();
-        let overlay_enabled = LIVE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).desired.overlay;
-        if overlay_enabled && io.key_ctrl && io.key_shift && ui.is_key_pressed_no_repeat(Key::G) {
-            self.visible = !self.visible;
-        }
-        if !overlay_enabled {
+        let overlay_enabled = OVERLAY_ENABLED.load(Relaxed);
+        if overlay_enabled {
+            let io = ui.io();
+            if io.key_ctrl && io.key_shift && ui.is_key_pressed_no_repeat(Key::G) {
+                self.visible = !self.visible;
+            }
+        } else {
             self.visible = false;
         }
-        self.draw_compact_dps(ui);
+        if DPS_COMPACT_ACTIVE.load(Relaxed) {
+            self.draw_compact_dps(ui);
+        }
         if !self.visible {
+            OVERLAY_VISIBLE.store(false, Relaxed);
             self.release_after_hide(was_visible);
             return;
         }
+        OVERLAY_VISIBLE.store(true, Relaxed);
+        self.poll_console();
         let mut save = None;
         let mut open = true;
         ui.window("AscNet graphics")
@@ -76,6 +84,7 @@ impl ImguiRenderLoop for Overlay {
                 save = self.draw(ui, &mut live);
             });
         self.visible = open;
+        OVERLAY_VISIBLE.store(self.visible, Relaxed);
         if !self.visible {
             self.release_after_hide(true);
         }
@@ -149,6 +158,9 @@ impl Overlay {
             desired.dps_scale = 1.0;
             desired.dps_hide_outside = false;
             desired.dps_compact = true;
+            desired.framestats = false;
+            desired.aniso = None;
+            desired.fastload = false;
         }
         if !self.save_result.is_empty() {
             ui.text_wrapped(&self.save_result);
@@ -230,6 +242,9 @@ impl Overlay {
     }
 
     fn poll_console(&mut self) {
+        if graphics_lua::console_done_seq() == self.console_seen.unwrap_or(0) {
+            return;
+        }
         let Some((sequence, result)) = graphics_lua::console_outcome() else {
             return;
         };
@@ -382,6 +397,28 @@ impl Overlay {
         }
         ui.checkbox("No camera fade", &mut desired.nofade);
         if let Some((_, message)) = status.errors.iter().find(|(key, _)| key == "nofade") {
+            ui.text_colored(RED, message);
+        }
+        ui.checkbox("Fast load / async upload", &mut desired.fastload);
+        if let Some((_, message)) = status.errors.iter().find(|(key, _)| key == "fastload") {
+            ui.text_colored(RED, message);
+        }
+        ui.checkbox("Frame spike log (ascnet-perf.log)", &mut desired.framestats);
+        let mut aniso_idx = match desired.aniso {
+            None => 0usize,
+            Some(0) => 1,
+            Some(1) => 2,
+            Some(_) => 3,
+        };
+        if ui.combo_simple_string("Anisotropic filtering", &mut aniso_idx, &["Game default", "Disable", "Enable", "Force max"]) {
+            desired.aniso = match aniso_idx {
+                0 => None,
+                1 => Some(0),
+                2 => Some(1),
+                _ => Some(2),
+            };
+        }
+        if let Some((_, message)) = status.errors.iter().find(|(key, _)| key == "aniso") {
             ui.text_colored(RED, message);
         }
     }

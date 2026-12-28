@@ -22,6 +22,9 @@
 /// - `uiscale = 0.85`: scale UI content relative to the game's own canvas scale (0.5-1.5).
 /// - `renderscale = 2.0`: internal render scale in every scene (0.25-4.0).
 /// - `cnvnvoices = on`: unmute story VN scenes listed in MovieVoiceMuteList when CN voice is selected (default off).
+/// - `framestats = on`: write >50 ms frame spikes and 15 s summaries to `ascnet-perf.log` (default off).
+/// - `aniso = force`: override `QualitySettings.anisotropicFiltering` (`disable`/`enable`/`force` or `0`/`1`/`2`).
+/// - `fastload = on`: raise `backgroundLoadingPriority` and async GPU upload budget (zero visual loss).
 /// - `<Setting>.<Field> = value`: override one field of a render-pipeline quality setting object, e.g.
 ///   `ShadowSetting.CascadeSize = 4096`. Names are the game's own (case-sensitive) and are checked in-game;
 ///   the value is typed there too (bool, number, enum name or number, comma list for arrays).
@@ -60,6 +63,9 @@ pub(crate) struct Config {
     pub ui_scale: Option<f32>,
     pub render_scale: Option<f32>,
     pub cn_vn_voices: bool,
+    pub framestats: bool,
+    pub aniso: Option<i32>,
+    pub fastload: bool,
     /// In file order; a repeated key keeps its first position and takes the last value.
     pub overrides: Vec<Override>,
     pub problems: Vec<String>,
@@ -85,6 +91,9 @@ impl Default for Config {
             ui_scale: None,
             render_scale: None,
             cn_vn_voices: false,
+            framestats: false,
+            aniso: None,
+            fastload: false,
             overrides: Vec::new(),
             problems: Vec::new(),
         }
@@ -93,7 +102,7 @@ impl Default for Config {
 
 impl From<Config> for Desired {
     fn from(config: Config) -> Self {
-        Desired { render_scale: config.render_scale, overrides: config.overrides, dump: config.dump, overlay: config.overlay, dps_meter: config.dps_meter, dps_corner: config.dps_corner, dps_details: config.dps_details, dps_scale: config.dps_scale, dps_hide_outside: config.dps_hide_outside, dps_compact: config.dps_compact, fps: config.fps, nofade: config.nofade, ultrawide: config.ultrawide, ui16x9: config.ui16x9, ui_fov: config.ui_fov, fight_fov: config.fight_fov, ui_scale: config.ui_scale, cn_vn_voices: config.cn_vn_voices }
+        Desired { render_scale: config.render_scale, overrides: config.overrides, dump: config.dump, overlay: config.overlay, dps_meter: config.dps_meter, dps_corner: config.dps_corner, dps_details: config.dps_details, dps_scale: config.dps_scale, dps_hide_outside: config.dps_hide_outside, dps_compact: config.dps_compact, fps: config.fps, nofade: config.nofade, ultrawide: config.ultrawide, ui16x9: config.ui16x9, ui_fov: config.ui_fov, fight_fov: config.fight_fov, ui_scale: config.ui_scale, cn_vn_voices: config.cn_vn_voices, framestats: config.framestats, aniso: config.aniso, fastload: config.fastload }
     }
 }
 
@@ -141,6 +150,20 @@ pub(crate) fn render(desired: &Desired) -> String {
     }
     if desired.cn_vn_voices {
         text.push_str("cnvnvoices = on\n");
+    }
+    if desired.framestats {
+        text.push_str("framestats = on\n");
+    }
+    if let Some(aniso) = desired.aniso {
+        let name = match aniso {
+            0 => "disable",
+            1 => "enable",
+            _ => "force",
+        };
+        text.push_str(&format!("aniso = {name}\n"));
+    }
+    if desired.fastload {
+        text.push_str("fastload = on\n");
     }
     for o in &desired.overrides {
         text.push_str(&format!("{}.{} = {}\n", o.setting, o.field, o.value));
@@ -207,6 +230,18 @@ impl Config {
                     Some(on) => config.cn_vn_voices = on,
                     None => config.problems.push(format!("line {number}: `cnvnvoices` must be 1/0, true/false or on/off, got `{value}`")),
                 },
+                "framestats" => match flag(value) {
+                    Some(on) => config.framestats = on,
+                    None => config.problems.push(format!("line {number}: `framestats` must be 1/0, true/false or on/off, got `{value}`")),
+                },
+                "fastload" => match flag(value) {
+                    Some(on) => config.fastload = on,
+                    None => config.problems.push(format!("line {number}: `fastload` must be 1/0, true/false or on/off, got `{value}`")),
+                },
+                "aniso" => match aniso_mode(value) {
+                    Some(mode) => config.aniso = Some(mode),
+                    None => config.problems.push(format!("line {number}: `aniso` must be disable/0, enable/1 or force/2, got `{value}`")),
+                },
                 "ultrawide" => match flag(value) {
                     Some(on) => config.ultrawide = on,
                     None => config.problems.push(format!("line {number}: `ultrawide` must be 1/0, true/false or on/off, got `{value}`")),
@@ -263,6 +298,15 @@ fn flag(value: &str) -> Option<bool> {
     match value.to_ascii_lowercase().as_str() {
         "1" | "true" | "on" => Some(true),
         "0" | "false" | "off" => Some(false),
+        _ => None,
+    }
+}
+
+fn aniso_mode(value: &str) -> Option<i32> {
+    match value.to_ascii_lowercase().as_str() {
+        "0" | "disable" | "off" => Some(0),
+        "1" | "enable" => Some(1),
+        "2" | "force" | "forceenable" => Some(2),
         _ => None,
     }
 }
@@ -519,11 +563,30 @@ mod tests {
             fight_fov: Some(1.25),
             ui_scale: Some(0.85),
             cn_vn_voices: true,
+            framestats: true,
+            aniso: Some(2),
+            fastload: true,
         };
         let config = Config::parse(&render(&desired));
         assert!(config.problems.is_empty());
         assert_eq!(Desired::from(config), desired);
         assert_eq!(Desired::from(Config::parse(&render(&Desired::default()))), Desired::default());
+    }
+
+    #[test]
+    fn perf_keys_parse_and_round_trip() {
+        for (raw, mode) in [("disable", 0), ("0", 0), ("enable", 1), ("1", 1), ("force", 2), ("2", 2), ("ForceEnable", 2)] {
+            let config = Config::parse(&format!("aniso = {raw}\nframestats = on\nfastload = true"));
+            assert!(config.problems.is_empty(), "{raw}");
+            assert_eq!(config.aniso, Some(mode));
+            assert!(config.framestats && config.fastload);
+            let desired = Desired::from(config);
+            assert_eq!(Desired::from(Config::parse(&render(&desired))), desired);
+        }
+        let bad = Config::parse("aniso = 16\nframestats = maybe\nfastload = nope");
+        assert_eq!(bad.aniso, None);
+        assert!(!bad.framestats && !bad.fastload);
+        assert_eq!(bad.problems.len(), 3);
     }
 
     #[test]

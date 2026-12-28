@@ -1,10 +1,48 @@
 //! State shared between the graphics worker (IL2CPP side, `graphics.rs`/`graphics_tweaks.rs`) and the in-game
 //! overlay (render thread, `graphics_overlay.rs`). The overlay never touches IL2CPP: it edits `desired` and reads
 //! `catalogue`/`status`; the worker applies `desired` every tick and republishes the rest.
-use std::sync::{LazyLock, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering::Relaxed},
+    LazyLock, Mutex, RwLock,
+};
 
 use super::graphics_params::Override;
 use super::graphics_dps::DpsSnapshot;
+
+pub(crate) static OVERLAY_ENABLED: AtomicBool = AtomicBool::new(false);
+pub(crate) static OVERLAY_VISIBLE: AtomicBool = AtomicBool::new(false);
+pub(crate) static DPS_COMPACT_ACTIVE: AtomicBool = AtomicBool::new(false);
+pub(crate) static FRAMESTATS_ENABLED: AtomicBool = AtomicBool::new(false);
+
+static GC0_COUNT: AtomicI32 = AtomicI32::new(-1);
+static GC1_COUNT: AtomicI32 = AtomicI32::new(-1);
+static GC2_COUNT: AtomicI32 = AtomicI32::new(-1);
+static GC_MEM_KB: AtomicI64 = AtomicI64::new(-1);
+static SCENE_CACHE: LazyLock<RwLock<String>> = LazyLock::new(|| RwLock::new(String::new()));
+
+pub(crate) fn set_gc_snapshot(gc0: i32, gc1: i32, gc2: i32, mem_kb: i64) {
+    GC0_COUNT.store(gc0, Relaxed);
+    GC1_COUNT.store(gc1, Relaxed);
+    GC2_COUNT.store(gc2, Relaxed);
+    GC_MEM_KB.store(mem_kb, Relaxed);
+}
+
+pub(crate) fn gc_snapshot() -> (i32, i32, i32, i64) {
+    (GC0_COUNT.load(Relaxed), GC1_COUNT.load(Relaxed), GC2_COUNT.load(Relaxed), GC_MEM_KB.load(Relaxed))
+}
+
+pub(crate) fn set_scene(scene: &str) {
+    if let Ok(mut guard) = SCENE_CACHE.write() {
+        if guard.as_str() != scene {
+            guard.clear();
+            guard.push_str(scene);
+        }
+    }
+}
+
+pub(crate) fn try_scene() -> Option<String> {
+    SCENE_CACHE.try_read().ok().map(|s| s.clone()).filter(|s| !s.is_empty())
+}
 
 /// What the player wants; the same data as `ascnet-graphics.ini`. Override values stay text in the ini syntax
 /// (`on`/`off`, numbers, enum names, comma lists); the worker types them against the live field.
@@ -38,6 +76,12 @@ pub(crate) struct Desired {
     pub ui_scale: Option<f32>,
     /// `cnvnvoices = on`: unmute story VN scenes listed in MovieVoiceMuteList when CN voice is selected.
     pub cn_vn_voices: bool,
+    /// `framestats = on`: log >50 ms frame spikes and 15 s summaries to `ascnet-perf.log`.
+    pub framestats: bool,
+    /// `aniso = disable|enable|force`: `QualitySettings.anisotropicFiltering` (0, 1, 2).
+    pub aniso: Option<i32>,
+    /// `fastload = on`: higher `backgroundLoadingPriority` and async GPU upload budget (zero visual loss).
+    pub fastload: bool,
 }
 
 impl Default for Desired {
@@ -61,6 +105,9 @@ impl Default for Desired {
             fight_fov: None,
             ui_scale: None,
             cn_vn_voices: false,
+            framestats: false,
+            aniso: None,
+            fastload: false,
         }
     }
 }

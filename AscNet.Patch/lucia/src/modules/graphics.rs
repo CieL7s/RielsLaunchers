@@ -37,6 +37,8 @@ mod graphics_overlay;
 mod graphics_nofade_params;
 #[path = "graphics_params.rs"]
 mod graphics_params;
+#[path = "graphics_perf.rs"]
+mod graphics_perf;
 #[path = "graphics_tweaks.rs"]
 mod graphics_tweaks;
 #[path = "graphics_settings.rs"]
@@ -48,9 +50,9 @@ use anyhow::{Context, Result};
 
 use super::il2cpp::{self, export, Il2cpp, FLAG_STATIC};
 use crate::util::{c_string, read_csharp_string};
-use graphics_live::{Live, Status, LIVE};
+use graphics_live::{Live, Status, DPS_COMPACT_ACTIVE, FRAMESTATS_ENABLED, LIVE, OVERLAY_ENABLED, OVERLAY_VISIBLE};
 use graphics_params::{Config, CONFIG_FILE};
-use graphics_extras::{Fps, NoFade};
+use graphics_extras::{EngineTune, Fps, GcStats, NoFade};
 use graphics_fight_fov::FightFov;
 use graphics_dps::DpsMeter;
 use graphics_lua::{LuaBridge, UiFit, UiFov, UiScale, Ultrawide};
@@ -63,6 +65,11 @@ const URP_FLAGS: [&str; 5] = ["IsAntiAliasingEnable", "IsPvsEnable", "IsSocEnabl
 const UNITY_QUALITY_GETTERS: [&str; 7] = [
     "get_vSyncCount", "get_antiAliasing", "get_streamingMipmapsActive", "get_streamingMipmapsMemoryBudget",
     "get_streamingMipmapsMaxLevelReduction", "get_streamingMipmapsRenderersPerFrame", "get_streamingMipmapsAddAllCameras",
+];
+const UNITY_QUALITY_EXTRA_GETTERS: [&str; 9] = [
+    "get_anisotropicFiltering", "get_lodBias", "get_maximumLODLevel",
+    "get_asyncUploadTimeSlice", "get_asyncUploadBufferSize", "get_asyncUploadPersistentBuffer",
+    "get_shadowResolution", "get_shadowCascades", "get_maxQueuedFrames",
 ];
 const UNAFFECTED: &str = "the game keeps its own value";
 /// Overrides and render-scale checks run every tick; the dump every `DUMP_EVERY` ticks (2 s).
@@ -152,6 +159,15 @@ pub fn spawn_if_enabled() {
     }
     if config.overlay {
         requested.push("overlay = on".into());
+    }
+    if config.framestats {
+        requested.push("framestats = on".into());
+    }
+    if let Some(aniso) = config.aniso {
+        requested.push(format!("aniso = {aniso}"));
+    }
+    if config.fastload {
+        requested.push("fastload = on".into());
     }
     ok("graphics options requested", &format!("{} in {CONFIG_FILE}; applying once IL2CPP is ready", requested.join(", ")));
     live().desired = config.into();
@@ -415,7 +431,11 @@ unsafe fn roots(il: &Il2cpp, assemblies: &[*mut c_void]) -> Roots {
     });
     let urp_flags = urp.map_or_else(Vec::new, |(c, _)| URP_FLAGS.iter().filter_map(|&n| Some((n, method(il, c, n, 0)?))).collect());
     let unity_quality = class(il, assemblies, "UnityEngine", "QualitySettings")
-        .map_or_else(Vec::new, |c| UNITY_QUALITY_GETTERS.iter().filter_map(|&n| Some((n, method(il, c, n, 0)?))).collect());
+        .map_or_else(Vec::new, |c| {
+            let mut getters: Vec<_> = UNITY_QUALITY_GETTERS.iter().filter_map(|&n| Some((n, method(il, c, n, 0)?))).collect();
+            getters.extend(UNITY_QUALITY_EXTRA_GETTERS.iter().filter_map(|&n| Some((n, method(il, c, n, 0)?))));
+            getters
+        });
     let active_scene = class(il, assemblies, "UnityEngine.SceneManagement", "SceneManager")
         .and_then(|manager| method(il, manager, "GetActiveScene", 0))
         .zip(class(il, assemblies, "UnityEngine.SceneManagement", "Scene").and_then(|scene| method(il, scene, "GetNameInternal", 1)));
@@ -436,7 +456,7 @@ unsafe fn roots(il: &Il2cpp, assemblies: &[*mut c_void]) -> Roots {
     if roots.urp.is_some() && roots.urp_flags.len() != URP_FLAGS.len() {
         missing.push(format!("some {urp_name}.Is*() flags"));
     }
-    if roots.unity_quality.len() != UNITY_QUALITY_GETTERS.len() {
+    if roots.unity_quality.len() < UNITY_QUALITY_GETTERS.len() {
         missing.push("some UnityEngine.QualitySettings getters".into());
     }
     if roots.active_scene.is_none() {
@@ -527,6 +547,8 @@ unsafe fn run() -> Result<()> {
     let assemblies = il.wait_attach()?;
     let mut fps = Fps::new(&il, &assemblies);
     let mut nofade = NoFade::new(&il, &assemblies);
+    let mut engine_tune = EngineTune::new(&il, &assemblies);
+    let gc_stats = GcStats::new(&il, &assemblies);
     let mut fight_fov = FightFov::default();
     let bridge = LuaBridge::install(&il, &assemblies).map_err(|error| format!("{error:#}"));
     if let Err(message) = &bridge {
@@ -556,6 +578,9 @@ unsafe fn run() -> Result<()> {
     let mut data_offset = None;
     let mut overrides = Overrides::default();
     let mut previous: Option<BTreeMap<String, String>> = None;
+    let mut cat_data_ptr: *mut c_void = null_mut();
+    let mut cat_overrides = Vec::new();
+    let mut cat_built = false;
     let mut tick = 0u64;
     let quitting = || QUITTING.load(Ordering::Relaxed);
     loop {
@@ -568,7 +593,10 @@ unsafe fn run() -> Result<()> {
             let live = live();
             (live.desired.clone(), live.dps_reset)
         };
-        if !overlay_started && (desired.overlay || desired.dps_meter) {
+        OVERLAY_ENABLED.store(desired.overlay, Ordering::Relaxed);
+        DPS_COMPACT_ACTIVE.store(desired.dps_meter && desired.dps_compact, Ordering::Relaxed);
+        FRAMESTATS_ENABLED.store(desired.framestats, Ordering::Relaxed);
+        if !overlay_started && (desired.overlay || desired.dps_meter || desired.framestats) {
             // Installing through the bridge avoids Wine's dummy-window destroy stall on this worker.
             match &bridge {
                 Ok(_) => graphics_lua::start_overlay_on_main_thread(),
@@ -576,7 +604,9 @@ unsafe fn run() -> Result<()> {
             }
             overlay_started = true;
         }
-        let scene = || scene_name(&il, roots.active_scene);
+        let current_scene = scene_name(&il, roots.active_scene);
+        graphics_live::set_scene(&current_scene);
+        let scene = || current_scene.clone();
         let runtime_data = runtime_data(&walker, roots.urp_assets, &mut data_offset);
         let mut errors = Vec::new();
         if !runtime_data.is_null() {
@@ -591,6 +621,8 @@ unsafe fn run() -> Result<()> {
         }
         let (target_frame_rate, vsync_count) = fps.update(&il, desired.fps, &mut errors);
         nofade.update(&il, desired.nofade, &mut errors);
+        engine_tune.update(&il, desired.aniso, desired.fastload, &mut errors);
+        gc_stats.update(&il, desired.framestats);
         avg_voice_unmute.update(desired.cn_vn_voices);
         fight_fov.update(&il, &assemblies, desired.fight_fov, &mut errors);
         ultrawide.update(&bridge, desired.ultrawide, &mut errors);
@@ -599,16 +631,27 @@ unsafe fn run() -> Result<()> {
         ui_fov.update(&bridge, desired.ui_fov, &mut errors);
         damage_hook.update(&il, &assemblies, desired.dps_meter);
         let dps = dps_meter.update(&bridge, desired.dps_meter, dps_reset, &mut errors);
-        let catalogue = if runtime_data.is_null() { Vec::new() } else { graphics_tweaks::catalogue(&walker, runtime_data, &overrides) };
+        let overlay_visible = OVERLAY_VISIBLE.load(Ordering::Relaxed);
+        let need_cat = !runtime_data.is_null() && (!cat_built || runtime_data != cat_data_ptr || desired.overrides != cat_overrides || overlay_visible);
+        let rebuilt_catalogue = if need_cat {
+            cat_built = true;
+            cat_data_ptr = runtime_data;
+            cat_overrides.clone_from(&desired.overrides);
+            Some(graphics_tweaks::catalogue(&walker, runtime_data, &overrides))
+        } else {
+            None
+        };
         if quitting() {
             park(&il);
         }
         {
             let mut live = live();
-            live.catalogue = catalogue;
+            if let Some(catalogue) = rebuilt_catalogue {
+                live.catalogue = catalogue;
+            }
             live.dps = dps;
             live.status = Status {
-                scene: scene(),
+                scene: current_scene.clone(),
                 game_render_scale: RenderScale::game_scale(),
                 effective_render_scale: render_scale.effective,
                 errors,
@@ -618,12 +661,13 @@ unsafe fn run() -> Result<()> {
                 fullscreen: LuaBridge::fullscreen(),
             };
         }
+        graphics_perf::flush_log();
         settings.publish(&bridge);
         if desired.dump && tick % DUMP_EVERY == 0 {
             if quitting() {
                 park(&il);
             }
-            dump_pass(&mut walker, &roots, runtime_data, &mut previous, tick / DUMP_EVERY + 1, started, &scene());
+            dump_pass(&mut walker, &roots, runtime_data, &mut previous, tick / DUMP_EVERY + 1, started, &current_scene);
         }
         tick += 1;
         std::thread::sleep(TICK);

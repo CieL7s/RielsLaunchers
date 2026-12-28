@@ -164,6 +164,7 @@ pub(super) struct RenderScale {
     requested: u32,
     disables: u32,
     reported: Option<bool>,
+    effective_tick: u8,
     /// `GetRenderScale()` as of the last `update`.
     pub(super) effective: Option<f32>,
 }
@@ -222,8 +223,10 @@ impl RenderScale {
             self.get_tried = true;
             self.get_render_scale = il.static_method(urp, class_name, "GetRenderScale", &["System.Int32", "System.Int32"]).ok();
         }
+        let mut dirty = false;
         if let Some(hooks) = &self.hooks {
             if want != self.applied {
+                dirty = true;
                 self.applied = want;
                 self.error = None;
                 self.reported = None;
@@ -238,6 +241,7 @@ impl RenderScale {
             }
             let requested = REQUESTED_BITS.load(Relaxed);
             if requested != self.requested {
+                dirty = true;
                 self.requested = requested;
                 if let Some(scale) = self.applied {
                     ok("render scale", &format!("the game asked for {} (scene={:?}); using {scale}", f32::from_bits(requested), scene()));
@@ -245,17 +249,24 @@ impl RenderScale {
             }
             let disables = DISABLES.load(Relaxed);
             if disables != self.disables {
+                dirty = true;
                 self.disables = disables;
                 ok("render scale", &format!("the game switched the extra render scale off (scene={:?}); kept on", scene()));
             }
         }
-        self.effective = self.get_render_scale.and_then(|get| {
-            let (mut width, mut height) = (1920i32, 1080i32);
-            let mut args = [(&mut width as *mut i32).cast::<c_void>(), (&mut height as *mut i32).cast()];
-            let mut exception = null_mut();
-            let boxed = (il.invoke)(get, null_mut(), args.as_mut_ptr(), &mut exception);
-            (exception.is_null() && !boxed.is_null()).then(|| *((il.unbox)(boxed) as *const f32))
-        });
+        let check_now = dirty || self.effective.is_none() || self.reported == Some(false) || self.effective_tick == 0;
+        if check_now {
+            self.effective_tick = 8;
+            self.effective = self.get_render_scale.and_then(|get| {
+                let (mut width, mut height) = (1920i32, 1080i32);
+                let mut args = [(&mut width as *mut i32).cast::<c_void>(), (&mut height as *mut i32).cast()];
+                let mut exception = null_mut();
+                let boxed = (il.invoke)(get, null_mut(), args.as_mut_ptr(), &mut exception);
+                (exception.is_null() && !boxed.is_null()).then(|| *((il.unbox)(boxed) as *const f32))
+            });
+        } else {
+            self.effective_tick -= 1;
+        }
         if let (Some(scale), true) = (self.applied, self.error.is_none()) {
             let good = self.effective == Some(scale);
             if self.reported != Some(good) {
@@ -275,11 +286,20 @@ impl RenderScale {
     }
 }
 
+struct CachedField {
+    data_class: *mut c_void,
+    setting_offset: usize,
+    setting_class: *mut c_void,
+    target_offset: usize,
+    target_type: *mut c_void,
+}
+
 struct Entry {
     spec: Override,
     key: String,
     /// Parsed once the in-game field type is known; reset when the value changes.
     desired: Option<Typed>,
+    cached: Option<CachedField>,
     /// Why `spec.value` cannot be applied; the entry is retried only when the value changes.
     error: Option<String>,
     /// The value the game last had before an override write (log text).
@@ -328,7 +348,7 @@ impl Overrides {
             let position = match self.0.iter().position(|e| e.key == key) {
                 Some(position) => position,
                 None => {
-                    self.0.push(Entry { spec: spec.clone(), key: key.clone(), desired: None, error: None, game_value: None, game_ini: None, written: None });
+                    self.0.push(Entry { spec: spec.clone(), key: key.clone(), desired: None, cached: None, error: None, game_value: None, game_ini: None, written: None });
                     self.0.len() - 1
                 }
             };
@@ -586,8 +606,58 @@ unsafe fn restore_one(walker: &Walker, data: *mut c_void, entry: &Entry) -> Resu
     Ok(true)
 }
 
+unsafe fn matches(walker: &Walker, at: *const u8, desired: &Typed) -> bool {
+    match desired {
+        Typed::Bool(on) => at.read() == u8::from(*on),
+        Typed::Int(number) => at.cast::<i32>().read_unaligned() == *number,
+        Typed::Float(number) => at.cast::<f32>().read_unaligned() == *number,
+        Typed::Ints(items) => array_matches(walker, at, items),
+        Typed::Floats(items) => array_matches(walker, at, items),
+    }
+}
+
+unsafe fn array_matches<T: Copy + PartialEq>(walker: &Walker, at: *const u8, items: &[T]) -> bool {
+    let array = at.cast::<*mut c_void>().read_unaligned();
+    if array.is_null() {
+        return false;
+    }
+    if (walker.rf.array_length)(array) as usize != items.len() {
+        return false;
+    }
+    let data = array.cast::<u8>().add(0x20).cast::<T>();
+    items.iter().enumerate().all(|(i, item)| data.add(i).read_unaligned() == *item)
+}
+
+unsafe fn locate_cached(walker: &Walker, data: *mut c_void, spec: &Override) -> Result<Option<(CachedField, *mut u8)>, String> {
+    let data_class = (walker.rf.object_class)(data);
+    let setting_field = field(walker, data_class, &spec.setting)?;
+    let setting_offset = (walker.rf.field_offset)(setting_field);
+    let setting = data.cast::<u8>().add(setting_offset).cast::<*mut c_void>().read_unaligned();
+    if setting.is_null() {
+        return Ok(None);
+    }
+    let setting_class = (walker.rf.object_class)(setting);
+    let target = field(walker, setting_class, &spec.field)?;
+    let target_offset = (walker.rf.field_offset)(target);
+    let target_type = (walker.il.field_type)(target);
+    Ok(Some((CachedField { data_class, setting_offset, setting_class, target_offset, target_type }, setting.cast::<u8>().add(target_offset))))
+}
+
 unsafe fn apply_one(walker: &Walker, data: *mut c_void, entry: &mut Entry, scene: &dyn Fn() -> String) -> Result<(), String> {
-    let Some((ty, at)) = locate(walker, data, &entry.spec)? else { return Ok(()) }; // not built yet; retried next tick
+    if let (Some(cached), Some(desired)) = (&entry.cached, &entry.desired) {
+        if entry.game_ini.is_some() && (walker.rf.object_class)(data) == cached.data_class {
+            let setting = data.cast::<u8>().add(cached.setting_offset).cast::<*mut c_void>().read_unaligned();
+            if !setting.is_null() && (walker.rf.object_class)(setting) == cached.setting_class {
+                let at = setting.cast::<u8>().add(cached.target_offset);
+                if matches(walker, at, desired) {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    let Some((cached, at)) = locate_cached(walker, data, &entry.spec)? else { return Ok(()) }; // not built yet; retried next tick
+    let ty = cached.target_type;
+    entry.cached = Some(cached);
     if entry.desired.is_none() {
         let desired = parse(walker, ty, &entry.spec.value)?;
         check_divisor(&entry.spec.field, &desired)?;

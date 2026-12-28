@@ -14,6 +14,7 @@ pub(super) struct Settings {
     boot_seen: u64,
     poll_seen: u64,
     in_flight: bool,
+    last_state: String,
     message: String,
 }
 
@@ -45,6 +46,10 @@ impl Settings {
                 crate::diag::log(&self.message);
             }
             Ok(text) => {
+                if text == "!reinit" {
+                    self.last_state.clear();
+                    return;
+                }
                 let (pending, logs) = text.split_once("\n!logs\n").unwrap_or((&text, ""));
                 let (changed, errors, save) = {
                     let mut live = super::live();
@@ -74,16 +79,23 @@ impl Settings {
             self.boot_queued = true;
         }
         if self.in_flight { return; }
-        let mut source = {
+        let encoded = {
             let live = super::live();
             encode_state(&live, &self.message)
         };
-        source.push_str("local out={}; local p=b.pending; b.pending={}; if type(p)=='table' then ");
-        // Only named scalar controls cross the boundary; neither arbitrary keys nor Lua expressions do.
-        for key in KEYS {
-            let _ = write!(source, "do local v=rawget(p,'{key}'); if v~=nil then local t=type(v); if t=='boolean' or t=='number' or t=='string' then v=tostring(v); if #v<=64 and not string.find(v,'[\\r\\n]') then out[#out+1]='{key}='..v else out[#out+1]='{key}=invalid' end else out[#out+1]='{key}=invalid' end end end; ");
-        }
-        source.push_str("end; local logs={}; local queued=b.logs; b.logs={}; if type(queued)=='table' then for i=1,math.min(#queued,16) do local v=queued[i]; if type(v)=='string' then logs[#logs+1]=string.sub(string.gsub(v,'[\\r\\n]',' '),1,400) end end end; return table.concat(out,'\\n')..'\\n!logs\\n'..table.concat(logs,'\\n')");
+        let source = if encoded != self.last_state {
+            self.last_state = encoded.clone();
+            let mut full = encoded;
+            full.push_str("if type(b.poll)~='function' then b.poll=function() local out={}; local p=b.pending; b.pending={}; if type(p)=='table' then ");
+            // Only named scalar controls cross the boundary; neither arbitrary keys nor Lua expressions do.
+            for key in KEYS {
+                let _ = write!(full, "do local v=rawget(p,'{key}'); if v~=nil then local t=type(v); if t=='boolean' or t=='number' or t=='string' then v=tostring(v); if #v<=64 and not string.find(v,'[\\r\\n]') then out[#out+1]='{key}='..v else out[#out+1]='{key}=invalid' end else out[#out+1]='{key}=invalid' end end end; ");
+            }
+            full.push_str("end; local logs={}; local queued=b.logs; b.logs={}; if type(queued)=='table' then for i=1,math.min(#queued,16) do local v=queued[i]; if type(v)=='string' then logs[#logs+1]=string.sub(string.gsub(v,'[\\r\\n]',' '),1,400) end end end; return table.concat(out,'\\n')..'\\n!logs\\n'..table.concat(logs,'\\n') end end; return b.poll()");
+            full
+        } else {
+            "local b=rawget(_G,'__lucia_settings'); if type(b)~='table' or type(b.poll)~='function' then return '!reinit' end; return b.poll()".into()
+        };
         bridge.queue(POLL, source);
         self.in_flight = true;
     }

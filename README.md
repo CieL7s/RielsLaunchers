@@ -169,6 +169,7 @@ Building the server, running it without the launcher, the protocol and feature n
 Structured datasets, categorized `matrixmanifest` indexes (`89,059` bundles / `188,950` logical assets), Unity `2022.3.52f1c1` / URP `RenderPipelineQualityManager` findings, and local extraction helpers live in **[CieL7s/PGR-datadump](https://github.com/CieL7s/PGR-datadump)**:
 
 - `table/` — 1,274 EN 7.0.0 `.tsv` game tables
+- `lua/` — 12,207 plain-text EN 7.0.0 client Lua scripts (`matrix`: 10,643, `dlcfight`: 1,500, `launch`: 64) + `provenance.json`
 - `manifests/` — `all_assets.tsv.gz` + categorized indexes (`wallpapers_bg`, `characters_models`, `ui_textures`, `audio_movies`, `tables_and_lua`, `shaders_materials`)
 - `engine/` — `client_metadata.json`, `boot.config`, `urp_quality_settings.json`, `runtime_findings.md`
 - `scripts/` — `pgr_bundles.py` and `extract_asset.py` to search assets and extract local bundles on demand

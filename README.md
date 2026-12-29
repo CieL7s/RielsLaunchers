@@ -163,3 +163,19 @@ If the game doesn't reach the login screen, the [player diagnostics guide](AscNe
 ## For developers
 
 Building the server, running it without the launcher, the protocol and feature notes, and the test suite are in the [developer guide](Docs/development.md). Repository rules for contributors and agents are in [AGENTS.md](AGENTS.md).
+
+## EN 7.0.0 data dump & references (`riels-local`)
+
+Structured datasets, categorized `matrixmanifest` indexes (`89,059` bundles / `188,950` logical assets), Unity `2022.3.52f1c1` / URP `RenderPipelineQualityManager` findings, and local extraction helpers live in **[CieL7s/PGR-datadump](https://github.com/CieL7s/PGR-datadump)**:
+
+- `table/` — 1,274 EN 7.0.0 `.tsv` game tables
+- `manifests/` — `all_assets.tsv.gz` + categorized indexes (`wallpapers_bg`, `characters_models`, `ui_textures`, `audio_movies`, `tables_and_lua`, `shaders_materials`)
+- `engine/` — `client_metadata.json`, `boot.config`, `urp_quality_settings.json`, `runtime_findings.md`
+- `scripts/` — `pgr_bundles.py` and `extract_asset.py` to search assets and extract local bundles on demand
+
+Raw `.uab`/`.usm`/`.acb` bundles (`92+ GB`) and engine binaries (`GameAssembly.dll`, `UnityPlayer.dll`) are intentionally excluded from GitHub; extract them locally from your own install with `scripts/extract_asset.py`.
+
+### Local `riels-local` tooling (`lucia.dll`)
+
+- `Scripts/lucia_ctl.py` — talks to `lucia.dll`'s opt-in localhost control endpoint (`control = on` in `ascnet-graphics.ini`, `127.0.0.1:47379`): `ping`, `status`, `perf`, `catalogue`, `set`/`unset`, `save`, `xuiprof on|show|reset|off`, `lua`.
+- Additional `ascnet-graphics.ini` keys: `framestats = on` (`ascnet-perf.log` >50 ms spikes + GC), `fastload = on`, `aniso = force` (`Texture.SetGlobalAnisotropicFilteringLimits(16, 16)`), `control = on`.
